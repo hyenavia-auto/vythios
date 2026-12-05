@@ -225,9 +225,10 @@
   code { font-family: var(--mono); font-size: 11px; }
 
   @media (max-width: 720px) {
-    .row { grid-template-columns: 46px minmax(0,1fr) auto; grid-template-areas: "thumb info state" "thumb chips act"; row-gap: 9px; }
-    .thumb { grid-area: thumb; } .info { grid-area: info; } .chips { grid-area: chips; width: auto; flex-wrap: wrap; overflow: visible; }
-    .state { grid-area: state; } .act { grid-area: act; }
+    .row { grid-template-columns: 46px minmax(0,1fr) auto; grid-template-areas: "thumb info state" "chips chips chips" "act act act"; row-gap: 8px; align-items: start; }
+    .thumb { grid-area: thumb; } .info { grid-area: info; }
+    .chips { grid-area: chips; width: 100%; flex-wrap: wrap; overflow: visible; padding-right: 0; mask-image: none; -webkit-mask-image: none; }
+    .state { grid-area: state; align-self: center; } .act { grid-area: act; justify-self: end; }
     #stats { display: none; }
     h1 { font-size: 23px; }
   }
