@@ -17,15 +17,15 @@ const Konversi = (() => {
     const s = document.createElement('script');
     let done = false;
     const fail = (m) => { if (done) return; done = true; s.remove(); rej(new Error(m)); };
-    const timer = setTimeout(() => fail('CDN tidak merespons (timeout) — butuh internet'), 20000);
+    const timer = setTimeout(() => fail('CDN not responding (timeout) — needs internet'), 20000);
     s.src = src;
     s.onload = () => {
       clearTimeout(timer);
       if (done) return;
       done = true;
-      check() ? res() : rej(new Error('library dimuat tapi tidak siap'));
+      check() ? res() : rej(new Error('library loaded but not ready'));
     };
-    s.onerror = () => { clearTimeout(timer); fail('gagal memuat library dari CDN (butuh internet)'); };
+    s.onerror = () => { clearTimeout(timer); fail('failed to load library from CDN (needs internet)'); };
     document.head.append(s);
   });
 
@@ -80,7 +80,7 @@ const Konversi = (() => {
     for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65558); i--) {
       if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
     }
-    if (eocd < 0) throw new Error('bukan arsip zip valid');
+    if (eocd < 0) throw new Error('not a valid zip archive');
     let p = dv.getUint32(eocd + 16, true);
     const count = dv.getUint16(eocd + 10, true), out = new Map();
     for (let i = 0; i < count; i++) {
@@ -102,7 +102,7 @@ const Konversi = (() => {
   const loadImg = url => new Promise((res, rej) => {
     const img = new Image();
     img.onload = () => res(img);
-    img.onerror = () => rej(new Error('gambar tidak bisa dibaca browser'));
+    img.onerror = () => rej(new Error('the browser cannot read this image'));
     img.src = url;
   });
 
@@ -112,7 +112,7 @@ const Konversi = (() => {
   }
 
   const toBlob = (c, mime, quality) => new Promise((res, rej) =>
-    c.toBlob(b => b ? res(b) : rej(new Error('encode gambar gagal')), mime, quality));
+    c.toBlob(b => b ? res(b) : rej(new Error('image encoding failed')), mime, quality));
 
   async function image(file, target = 'png', quality = 0.92) {
     const mime = IMG[target.toLowerCase()] || IMG.png;
@@ -183,7 +183,7 @@ const Konversi = (() => {
   async function decodeAudio(file) {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     try { return await ctx.decodeAudioData(await file.arrayBuffer()); }
-    catch { throw new Error('audio tidak bisa didekode browser'); }
+    catch { throw new Error('the browser cannot decode this audio'); }
     finally { ctx.close && ctx.close(); }
   }
 
@@ -260,7 +260,7 @@ const Konversi = (() => {
   // Ponytail: satu pass, tanpa progress granular; file besar (ratusan MB) bisa kehabisan memori tab.
   async function videoTo(file, target, onProgress) {
     const args = VID_ARGS(target);
-    if (!args) throw new Error('target video tidak didukung');
+    if (!args) throw new Error('unsupported video target');
     const ff = await loadFfmpeg();
     const ext = (file.name.match(/\.[^.]+$/) || ['.mp4'])[0].toLowerCase();
     const src = 'in' + ext, out = 'out.' + target;
@@ -271,7 +271,7 @@ const Konversi = (() => {
         await ff.exec(['-i', src, ...args, out]);
       } catch (e) {
         // ffmpeg melempar string/objek, bukan Error — beri pesan yang bisa dibaca.
-        throw new Error('ffmpeg gagal memproses video ini (kodek tidak dikenal atau file rusak)');
+        throw new Error('ffmpeg could not process this video (unknown codec or corrupt file)');
       }
       const data = await ff.readFile(out);
       return new Blob([data.buffer === undefined ? data : data.buffer], { type: VID_MIME[target] });
@@ -356,7 +356,7 @@ const Konversi = (() => {
   async function docxParts(file) {
     const zip = await unzipAll(new Uint8Array(await file.arrayBuffer()), n => n === 'word/document.xml');
     const xml = zip.get('word/document.xml');
-    if (!xml) throw new Error('docx tidak punya word/document.xml');
+    if (!xml) throw new Error('docx has no word/document.xml');
     return dec.decode(xml);
   }
 
@@ -380,13 +380,13 @@ const Konversi = (() => {
     const zip = await unzipAll(new Uint8Array(await file.arrayBuffer()),
       n => n === 'xl/sharedStrings.xml' || /^xl\/worksheets\/sheet1?\.xml$/.test(n));
     const sheetKey = [...zip.keys()].find(k => k.startsWith('xl/worksheets/'));
-    if (!sheetKey) throw new Error('xlsx tanpa worksheet');
+    if (!sheetKey) throw new Error('xlsx without a worksheet');
     const shared = zip.get('xl/sharedStrings.xml')
       ? [...dec.decode(zip.get('xl/sharedStrings.xml')).matchAll(/<si>([\s\S]*?)<\/si>/g)]
         .map(m => [...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(t => XML_UNESC(t[1])).join(''))
       : [];
     const doc = new DOMParser().parseFromString(dec.decode(zip.get(sheetKey)), 'application/xml');
-    if (doc.querySelector('parsererror')) throw new Error('worksheet xlsx rusak');
+    if (doc.querySelector('parsererror')) throw new Error('broken xlsx worksheet');
     const colIdx = ref => {
       const letters = (ref.match(/^[A-Z]+/) || ['A'])[0];
       let n = 0;
@@ -490,7 +490,7 @@ const Konversi = (() => {
 
   function xmlToJson(text) {
     const doc = new DOMParser().parseFromString(text, 'application/xml');
-    if (doc.querySelector('parsererror')) throw new Error('XML tidak valid');
+    if (doc.querySelector('parsererror')) throw new Error('invalid XML');
     const walk = el => {
       const obj = {};
       for (const a of el.attributes) obj['@' + a.name] = a.value;
