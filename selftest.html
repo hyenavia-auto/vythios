@@ -1,0 +1,91 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>selftest</title>
+<pre id="log"></pre>
+<script src="konversi.js"></script>
+<script>
+const log = [], out = document.getElementById('log');
+let pass = 0, fail = 0;
+const ok = (name, cond, extra = '') => {
+  (cond ? pass++ : fail++);
+  log.push(`${cond ? 'PASS' : 'FAIL'} ${name}${extra ? ' :: ' + extra : ''}`);
+  out.textContent = log.join('\n') + `\n\n${pass} pass / ${fail} fail`;
+};
+const blobBytes = async b => new Uint8Array(await b.arrayBuffer());
+const png = (() => {                       // PNG merah 10x10 lewat canvas
+  const c = document.createElement('canvas');
+  c.width = c.height = 10;
+  const x = c.getContext('2d');
+  x.fillStyle = '#ff0000'; x.fillRect(0, 0, 10, 10);
+  return new Promise(r => c.toBlob(r, 'image/png'));
+})();
+
+(async () => {
+  try {
+    // 1. png -> jpeg
+    const src = new File([await png], 'a.png', { type: 'image/png' });
+    const jpg = await Konversi.convert(src, 'jpg');
+    const jb = await blobBytes(jpg.blob);
+    ok('png->jpg ext', jpg.name === 'a.jpg', jpg.name);
+    ok('png->jpg blob', jpg.blob.type === 'image/jpeg' && jb.length > 0, `${jpg.blob.type} ${jb.length}b`);
+    ok('png->jpg magic', jb[0] === 0xff && jb[1] === 0xd8, 'JPEG SOI');
+
+    // 2. png -> webp, lalu balik ke png + cek piksel
+    const webp = await Konversi.convert(src, 'webp');
+    ok('webp blob', webp.blob.type === 'image/webp' && (await webp.blob.size) > 0);
+    const back = await Konversi.convert(new File([webp.blob], 'a.webp', { type: 'image/webp' }), 'png');
+    const bmp = await createImageBitmap(back.blob);
+    const c2 = document.createElement('canvas');
+    c2.width = c2.height = 10;
+    c2.getContext('2d').drawImage(bmp, 0, 0);
+    const px = c2.getContext('2d').getImageData(5, 5, 1, 1).data;
+    ok('webp->png ukuran terjaga', bmp.width === 10 && bmp.height === 10, `${bmp.width}x${bmp.height}`);
+    ok('webp->png warna benar', px[0] > 200 && px[1] < 60 && px[2] < 60, `rgb(${px[0]},${px[1]},${px[2]})`);
+
+    // 3. audio: buffer -> wav -> decode balik -> wav lagi
+    const sr = 8000, n = 8000;
+    const ab = new (window.OfflineAudioContext)(1, n, sr).createBuffer(1, n, sr);
+    const ch = ab.getChannelData(0);
+    for (let i = 0; i < n; i++) ch[i] = Math.sin(2 * Math.PI * 440 * i / sr) * 0.5;
+    const w = Konversi.wav(ab);
+    const wb = await blobBytes(w);
+    ok('wav header RIFF', String.fromCharCode(...wb.slice(0, 4)) === 'RIFF' && String.fromCharCode(...wb.slice(8, 12)) === 'WAVE');
+    ok('wav panjang = 44+2n', wb.length === 44 + n * 2, `${wb.length}b`);
+    const again = await Konversi.convert(new File([w], 't.wav', { type: 'audio/wav' }), 'wav');
+    const dec = await new (window.AudioContext)().decodeAudioData(await again.blob.arrayBuffer());
+    ok('wav->wav roundtrip', Math.abs(dec.length / dec.sampleRate - n / sr) < 0.02, `${(dec.length / dec.sampleRate).toFixed(2)}s @ ${dec.sampleRate}`);
+    ok('wav audio nyata', Math.abs(dec.getChannelData(0)[200]) > 0.1);
+
+    // 4. json <-> csv
+    const json = JSON.stringify([{ nama: 'a, b', nilai: 1 }, { nama: 'c"d', nilai: 2 }]);
+    const csv = await Konversi.convert(new File([json], 'd.json', { type: 'application/json' }), 'csv');
+    const csvText = await csv.blob.text();
+    ok('json->csv nama', csv.name === 'd.csv');
+    ok('json->csv quote escape', csvText.includes('"a, b"') && csvText.includes('""'), csvText.split('\n')[1]);
+    const back2 = await Konversi.convert(new File([csvText], 'd.csv', { type: 'text/csv' }), 'json');
+    const parsed = JSON.parse(await back2.blob.text());
+    ok('csv->json isi sama', parsed.length === 2 && parsed[0].nama === 'a, b' && parsed[1].nama === 'c"d');
+    const csvMin = await Konversi.convert(new File(['a,b\n1,2'], 'd.csv', { type: 'text/csv' }), 'min');
+    ok('csv->json min', (await csvMin.blob.text()) === '[{"a":"1","b":"2"}]', await csvMin.blob.text());
+
+    // 5. json minify
+    const min = await Konversi.convert(new File(['[ 1, 2 ]'], 'd.json', { type: 'application/json' }), 'min');
+    ok('json minify', (await min.blob.text()) === '[1,2]');
+
+    // 6. base64 roundtrip
+    const raw = new File([new Uint8Array([1, 2, 250, 255])], 'x.bin');
+    const b64 = await Konversi.convert(raw, 'base64');
+    const rt = await blobBytes(Konversi.base64ToBlob(await b64.blob.text()));
+    ok('base64 roundtrip', rt.length === 4 && rt[3] === 255, rt.join(','));
+
+    // 7. deteksi jenis
+    ok('kind image', Konversi.kindOf(new File([], 'a.PNG', { type: 'image/png' })) === 'image');
+    ok('kind audio', Konversi.kindOf(new File([], 'a.mp3', { type: 'audio/mpeg' })) === 'audio');
+    ok('kind csv', Konversi.kindOf(new File([], 'a.csv', {})) === 'csv');
+  } catch (e) {
+    ok('tidak ada exception', false, e.message);
+  }
+  window.__selftest = { pass, fail, log };
+  document.title = fail ? `FAIL ${fail}` : `PASS ${pass}`;
+})();
+</script>
