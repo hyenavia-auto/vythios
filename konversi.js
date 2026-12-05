@@ -1,10 +1,30 @@
-/* Core konversi file. Client-side. Nol dependency npm; pdf.js dari CDN hanya saat file PDF masuk. */
+/* Core konversi file. Client-side. Nol dependency npm; pdf.js & lamejs dari CDN hanya saat dipakai. */
 const Konversi = (() => {
   const IMG = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
   const enc = new TextEncoder(), dec = new TextDecoder();
-  const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/';
+  const CDN = {
+    pdf: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/',
+    mp3: 'https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js',
+  };
 
-  // ---------- util byte ----------
+  // ---------- util ----------
+  const loadScript = (src, check) => new Promise((res, rej) => {
+    if (check()) return res();
+    const s = document.createElement('script');
+    let done = false;
+    const fail = (m) => { if (done) return; done = true; s.remove(); rej(new Error(m)); };
+    const timer = setTimeout(() => fail('CDN tidak merespons (timeout) — butuh internet'), 20000);
+    s.src = src;
+    s.onload = () => {
+      clearTimeout(timer);
+      if (done) return;
+      done = true;
+      check() ? res() : rej(new Error('library dimuat tapi tidak siap'));
+    };
+    s.onerror = () => { clearTimeout(timer); fail('gagal memuat library dari CDN (butuh internet)'); };
+    document.head.append(s);
+  });
+
   const concat = (parts) => {
     const n = parts.reduce((a, p) => a + p.length, 0), out = new Uint8Array(n);
     let o = 0;
@@ -82,11 +102,17 @@ const Konversi = (() => {
     img.src = url;
   });
 
+  async function decodeImage(file) {
+    try { return { src: await createImageBitmap(file) }; }
+    catch { const url = URL.createObjectURL(file); return { src: await loadImg(url), url }; }
+  }
+
+  const toBlob = (c, mime, quality) => new Promise((res, rej) =>
+    c.toBlob(b => b ? res(b) : rej(new Error('encode gambar gagal')), mime, quality));
+
   async function image(file, target = 'png', quality = 0.92) {
     const mime = IMG[target.toLowerCase()] || IMG.png;
-    let src, url;
-    try { src = await createImageBitmap(file); }
-    catch { url = URL.createObjectURL(file); src = await loadImg(url); }
+    const { src, url } = await decodeImage(file);
     const c = document.createElement('canvas');
     c.width = src.width || src.naturalWidth;
     c.height = src.height || src.naturalHeight;
@@ -95,8 +121,24 @@ const Konversi = (() => {
     x.drawImage(src, 0, 0);
     if (url) URL.revokeObjectURL(url);
     if (src.close) src.close();
-    return await new Promise((res, rej) =>
-      c.toBlob(b => b ? res(b) : rej(new Error('encode gambar gagal')), mime, quality));
+    return await toBlob(c, mime, quality);
+  }
+
+  // ICO: payload PNG (didukung Vista+). Maks 256 px, diskalakan kalau lebih.
+  async function imageToIco(file) {
+    const { src, url } = await decodeImage(file);
+    const w0 = src.width || src.naturalWidth, h0 = src.height || src.naturalHeight;
+    const k = Math.min(1, 256 / Math.max(w0, h0));
+    const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    c.getContext('2d').drawImage(src, 0, 0, w, h);
+    if (url) URL.revokeObjectURL(url);
+    if (src.close) src.close();
+    const png = new Uint8Array(await (await toBlob(c, 'image/png')).arrayBuffer());
+    const head = new Uint8Array([0, 0, 1, 0, 1, 0,
+      w % 256, h % 256, 0, 0, ...u16(1), ...u16(32), ...u32(png.length), ...u32(22)]);
+    return new Blob([head, png], { type: 'image/x-icon' });
   }
 
   // Gambar -> PDF satu halaman. JPEG ditanam apa adanya (DCTDecode), tanpa encode ulang.
@@ -133,17 +175,15 @@ const Konversi = (() => {
   }
 
   // ---------- audio ----------
-  // Audio apa pun yang bisa didekode browser -> WAV 16-bit PCM.
   // ponytail: output ikut sample rate AudioContext (biasanya 48k), file rate rendah jadi lebih besar.
-  async function audioToWav(file) {
-    const buf = await file.arrayBuffer();
+  async function decodeAudio(file) {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    let ab;
-    try { ab = await ctx.decodeAudioData(buf); }
+    try { return await ctx.decodeAudioData(await file.arrayBuffer()); }
     catch { throw new Error('audio tidak bisa didekode browser'); }
     finally { ctx.close && ctx.close(); }
-    return wav(ab);
   }
+
+  async function audioToWav(file) { return wav(await decodeAudio(file)); }
 
   function wav(ab) {
     const ch = ab.numberOfChannels, n = ab.length, sr = ab.sampleRate;
@@ -163,19 +203,46 @@ const Konversi = (() => {
     return new Blob([dv.buffer], { type: 'audio/wav' });
   }
 
-  // ---------- PDF (pdf.js dari CDN, dimuat sekali saat perlu) ----------
-  let pdfReady;
-  const loadPdfjs = () => pdfReady || (pdfReady = new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = PDFJS + 'pdf.min.js';
-    s.onload = () => {
-      const L = window.pdfjsLib;
-      L.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
-      res(L);
+  // MP3 lewat lamejs (CDN, ~100 KB). Ponytail: CBR 128 kbps, tanpa tag ID3.
+  async function audioToMp3(file, kbps = 128) {
+    await loadScript(CDN.mp3, () => !!window.lamejs);
+    const ab = await decodeAudio(file);
+    const ch = Math.min(2, ab.numberOfChannels);
+    const pcm = i => {
+      const f = ab.getChannelData(i), o = new Int16Array(f.length);
+      for (let k = 0; k < f.length; k++) {
+        const s = Math.max(-1, Math.min(1, f[k]));
+        o[k] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      }
+      return o;
     };
-    s.onerror = () => { pdfReady = null; rej(new Error('pdf.js gagal dimuat (butuh internet)')); };
-    document.head.append(s);
-  }));
+    const L = pcm(0), R = ch > 1 ? pcm(1) : null;
+    const enc2 = new window.lamejs.Mp3Encoder(ch, ab.sampleRate, kbps);
+    const out = [];
+    for (let i = 0; i < L.length; i += 1152) {
+      const l = L.subarray(i, i + 1152);
+      const buf = ch > 1 ? enc2.encodeBuffer(l, R.subarray(i, i + 1152)) : enc2.encodeBuffer(l);
+      if (buf.length) out.push(buf);
+    }
+    const tail = enc2.flush();
+    if (tail.length) out.push(tail);
+    return new Blob(out, { type: 'audio/mpeg' });
+  }
+
+  // ---------- PDF (pdf.js dari CDN) ----------
+  // Worker pdf.js di-fetch jadi blob same-origin: worker langsung dari CDN kadang gagal
+  // (cross-origin / CORS worker) dan getDocument() menggantung tanpa error.
+  let pdfReady;
+  const loadPdfjs = () => pdfReady || (pdfReady = loadScript(CDN.pdf + 'pdf.min.js', () => !!window.pdfjsLib)
+    .then(async () => {
+      const L = window.pdfjsLib;
+      if (!L.GlobalWorkerOptions.workerSrc) {
+        const code = await (await fetch(CDN.pdf + 'pdf.worker.min.js')).text();
+        L.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+      }
+      return L;
+    })
+    .catch(e => { pdfReady = null; throw e; }));
 
   const openPdf = async (file) => {
     const L = await loadPdfjs();
@@ -212,21 +279,21 @@ const Konversi = (() => {
     const x = c.getContext('2d');
     if (target === 'jpg' || target === 'jpeg') { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); }
     await page.render({ canvasContext: x, viewport: vp }).promise;
-    return await new Promise((res, rej) =>
-      c.toBlob(b => b ? res(b) : rej(new Error('render PDF ke gambar gagal')), IMG[target] || IMG.png, 0.92));
+    return await toBlob(c, IMG[target] || IMG.png, 0.92);
   }
 
   // ---------- DOCX ----------
-  const XML_ESC = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const XML_ESC = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   const XML_UNESC = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+  const CT = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 
   function docxFromText(text) {
     const paras = text.split(/\r?\n/)
       .map(l => `<w:p><w:r><w:t xml:space="preserve">${XML_ESC(l)}</w:t></w:r></w:p>`).join('');
-    const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paras}<w:sectPr/></w:body></w:document>`;
-    const ct = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`;
-    const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;
+    const doc = `${CT}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paras}<w:sectPr/></w:body></w:document>`;
+    const ct = `${CT}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`;
+    const rels = `${CT}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;
     const zip = zipStore([
       { name: '[Content_Types].xml', data: enc.encode(ct) },
       { name: '_rels/.rels', data: enc.encode(rels) },
@@ -251,14 +318,75 @@ const Konversi = (() => {
     const body = xml.replace(/^[\s\S]*?<w:body>/, '').replace(/<\/w:body>[\s\S]*$/, '');
     const paras = body.split(/<\/w:p>/).map(p => {
       const runs = [...p.matchAll(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g)].map(m => XML_UNESC(m[1])).join('');
-      return runs.trim() ? `<p>${runs.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</p>` : '';
+      return runs.trim() ? `<p>${XML_ESC(runs)}</p>` : '';
     }).filter(Boolean);
     return `<!doctype html><meta charset="utf-8"><body>\n${paras.join('\n')}\n</body>`;
   };
 
-  // ---------- JSON / CSV ----------
+  // ---------- XLSX ----------
+  // Baris sheet pertama, semua nilai jadi string. Ponytail: 1 sheet, tanpa formula/gaya/merged cell.
+  async function xlsxRows(file) {
+    const zip = await unzipAll(new Uint8Array(await file.arrayBuffer()),
+      n => n === 'xl/sharedStrings.xml' || /^xl\/worksheets\/sheet1?\.xml$/.test(n));
+    const sheetKey = [...zip.keys()].find(k => k.startsWith('xl/worksheets/'));
+    if (!sheetKey) throw new Error('xlsx tanpa worksheet');
+    const shared = zip.get('xl/sharedStrings.xml')
+      ? [...dec.decode(zip.get('xl/sharedStrings.xml')).matchAll(/<si>([\s\S]*?)<\/si>/g)]
+        .map(m => [...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(t => XML_UNESC(t[1])).join(''))
+      : [];
+    const doc = new DOMParser().parseFromString(dec.decode(zip.get(sheetKey)), 'application/xml');
+    if (doc.querySelector('parsererror')) throw new Error('worksheet xlsx rusak');
+    const colIdx = ref => {
+      const letters = (ref.match(/^[A-Z]+/) || ['A'])[0];
+      let n = 0;
+      for (const c of letters) n = n * 26 + (c.charCodeAt(0) - 64);
+      return n - 1;
+    };
+    return [...doc.getElementsByTagName('row')].map(row => {
+      const cells = [];
+      for (const c of row.getElementsByTagName('c')) {
+        const t = c.getAttribute('t');
+        let v = '';
+        if (t === 's') v = shared[+c.getElementsByTagName('v')[0]?.textContent] ?? '';
+        else if (t === 'inlineStr') v = c.getElementsByTagName('t')[0]?.textContent ?? '';
+        else v = c.getElementsByTagName('v')[0]?.textContent ?? '';
+        cells[colIdx(c.getAttribute('r') || 'A1')] = v;
+      }
+      return Array.from(cells, v => v ?? '');
+    });
+  }
+
+  // TSV tidak kenal quote: tab/newline di dalam sel diganti spasi.
+  const rowsToText = (rows, delim) => rows.map(r => r.map(v => {
+    const s = v === null || v === undefined ? '' : String(v);
+    return delim === '\t' ? s.replace(/[\t\n\r]+/g, ' ') : cellOutFor(delim)(v);
+  }).join(delim)).join('\n');
+
+  function rowsToXlsx(rows) {
+    const colName = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+    const rowsXml = rows.map((r, ri) => `<row r="${ri + 1}">` + r.map((v, ci) => {
+      const ref = colName(ci) + (ri + 1), s = v === null || v === undefined ? '' : String(v);
+      if (s !== '' && !isNaN(s) && s.trim() === s) return `<c r="${ref}"><v>${s}</v></c>`;
+      return s === '' ? '' : `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${XML_ESC(s)}</t></is></c>`;
+    }).join('') + '</row>').join('');
+    const sheet = `${CT}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rowsXml}</sheetData></worksheet>`;
+    const wb = `${CT}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>`;
+    const wbRels = `${CT}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`;
+    const rels = `${CT}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+    const ct = `${CT}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`;
+    const zip = zipStore([
+      { name: '[Content_Types].xml', data: enc.encode(ct) },
+      { name: '_rels/.rels', data: enc.encode(rels) },
+      { name: 'xl/workbook.xml', data: enc.encode(wb) },
+      { name: 'xl/_rels/workbook.xml.rels', data: enc.encode(wbRels) },
+      { name: 'xl/worksheets/sheet1.xml', data: enc.encode(sheet) },
+    ]);
+    return new Blob([zip], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+
+  // ---------- JSON / CSV / TSV / XML ----------
   // CSV datar saja. ponytail: pakai parser library kalau butuh newline dalam sel / delimiter lain.
-  function parseCsv(text) {
+  function parseDelim(text, d = ',') {
     const rows = [];
     let row = [], cell = '', q = false;
     for (let i = 0; i < text.length; i++) {
@@ -267,7 +395,7 @@ const Konversi = (() => {
         if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
         else cell += ch;
       } else if (ch === '"') q = true;
-      else if (ch === ',') { row.push(cell); cell = ''; }
+      else if (ch === d) { row.push(cell); cell = ''; }
       else if (ch === '\n' || ch === '\r') {
         if (ch === '\r' && text[i + 1] === '\n') i++;
         row.push(cell); cell = ''; rows.push(row); row = [];
@@ -276,11 +404,18 @@ const Konversi = (() => {
     if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
     return rows.filter(r => r.length && !(r.length === 1 && r[0] === ''));
   }
+  const parseCsv = text => parseDelim(text, ',');
+  const parseTsv = text => parseDelim(text, '\t');
 
-  const cellOut = v => {
-    const s = v === null || v === undefined ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v));
-    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-  };
+  function cellOutFor(d) {
+    return v => {
+      const s = v === null || v === undefined ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v));
+      const bad = d === '\t' ? /[\t\n\r]/ : /[",\n\r]/;
+      if (!bad.test(s)) return s;
+      return '"' + s.replace(/"/g, '""') + '"';
+    };
+  }
+  const cellOut = cellOutFor(',');
 
   function jsonToCsv(text) {
     let data = JSON.parse(text);
@@ -292,16 +427,164 @@ const Konversi = (() => {
     return lines.join('\n');
   }
 
-  function csvToJson(text) {
-    const rows = parseCsv(text);
+  const rowsToJson = rows => {
     if (!rows.length) return '[]';
     const head = rows[0];
     return JSON.stringify(rows.slice(1).map(r => Object.fromEntries(head.map((k, i) => [k, r[i] ?? '']))), null, 2);
-  }
+  };
 
+  const csvToJson = text => rowsToJson(parseCsv(text));
   const prettyJson = text => JSON.stringify(JSON.parse(text), null, 2);
   const minJson = text => JSON.stringify(JSON.parse(text));
 
+  function xmlToJson(text) {
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    if (doc.querySelector('parsererror')) throw new Error('XML tidak valid');
+    const walk = el => {
+      const obj = {};
+      for (const a of el.attributes) obj['@' + a.name] = a.value;
+      const kids = [...el.children];
+      if (!kids.length) {
+        const t = el.textContent.trim();
+        if (Object.keys(obj).length) { if (t) obj['#text'] = t; return obj; }
+        return t;
+      }
+      for (const k of kids) {
+        const v = walk(k);
+        if (Object.prototype.hasOwnProperty.call(obj, k.tagName)) {
+          if (!Array.isArray(obj[k.tagName])) obj[k.tagName] = [obj[k.tagName]];
+          obj[k.tagName].push(v);
+        } else obj[k.tagName] = v;
+      }
+      return obj;
+    };
+    const root = doc.documentElement;
+    return JSON.stringify({ [root.tagName]: walk(root) }, null, 2);
+  }
+
+  function jsonToXml(text) {
+    const walk = (v, tag) => {
+      if (Array.isArray(v)) return v.map(it => walk(it, tag)).join('');
+      if (v === null || v === undefined) return `<${tag}/>`;
+      if (typeof v !== 'object') return `<${tag}>${XML_ESC(v)}</${tag}>`;
+      let attrs = '', inner = '';
+      for (const [k, val] of Object.entries(v)) {
+        if (k === '#text') inner += XML_ESC(val);
+        else if (k.startsWith('@')) attrs += ` ${k.slice(1)}="${XML_ESC(val)}"`;
+        else inner += walk(val, k);
+      }
+      return inner ? `<${tag}${attrs}>${inner}</${tag}>` : `<${tag}${attrs}/>`;
+    };
+    const data = JSON.parse(text);
+    const body = Array.isArray(data)
+      ? data.map(it => walk(it, 'item')).join('')
+      : (data && typeof data === 'object'
+        ? Object.entries(data).map(([k, v]) => walk(v, k)).join('')
+        : XML_ESC(data));
+    return `${CT}\n<root>${body}</root>\n`;
+  }
+
+  // ---------- Markdown / HTML ----------
+  const mdInline = s => XML_ESC(s)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>')
+    .replace(/~~([^~]+)~~/g, '<del>$1</del>')
+    .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img alt="$1" src="$2">')
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
+
+  function mdToHtml(text) {
+    const lines = text.replace(/\r\n/g, '\n').split('\n');
+    const out = [];
+    let i = 0;
+    while (i < lines.length) {
+      const l = lines[i];
+      if (/^```/.test(l)) {                              // blok kode
+        const buf = [];
+        i++;
+        while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
+        i++;
+        out.push(`<pre><code>${XML_ESC(buf.join('\n'))}</code></pre>`);
+        continue;
+      }
+      const h = l.match(/^(#{1,6})\s+(.*)$/);
+      if (h) { out.push(`<h${h[1].length}>${mdInline(h[2])}</h${h[1].length}>`); i++; continue; }
+      if (/^\s*([-*_])\1{2,}\s*$/.test(l)) { out.push('<hr>'); i++; continue; }
+      if (/^\s*>\s?/.test(l)) {
+        const buf = [];
+        while (i < lines.length && /^\s*>\s?/.test(lines[i])) buf.push(lines[i++].replace(/^\s*>\s?/, ''));
+        out.push(`<blockquote>${mdInline(buf.join(' '))}</blockquote>`);
+        continue;
+      }
+      if (/^\s*([-*+]|\d+\.)\s+/.test(l)) {
+        const ordered = /^\s*\d+\./.test(l), tag = ordered ? 'ol' : 'ul', buf = [];
+        while (i < lines.length && /^\s*([-*+]|\d+\.)\s+/.test(lines[i])) {
+          buf.push(`<li>${mdInline(lines[i++].replace(/^\s*([-*+]|\d+\.)\s+/, ''))}</li>`);
+        }
+        out.push(`<${tag}>${buf.join('')}</${tag}>`);
+        continue;
+      }
+      if (!l.trim()) { i++; continue; }
+      const buf = [];
+      while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|```|\s*([-*+]|\d+\.)\s|\s*>)/.test(lines[i])) {
+        buf.push(lines[i++]);
+      }
+      out.push(`<p>${mdInline(buf.join(' '))}</p>`);
+    }
+    return `<!doctype html><meta charset="utf-8"><body>\n${out.join('\n')}\n</body>`;
+  }
+
+  const mdToText = text => text
+    .replace(/```[\s\S]*?```/g, m => m.replace(/```\w*\n?/g, ''))
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|__|~~|`)/g, '')
+    .replace(/^\s*([-*+]|\d+\.)\s+/gm, '')
+    .replace(/^\s*>\s?/gm, '')
+    .trim() + '\n';
+
+  function htmlToText(src) {
+    const doc = new DOMParser().parseFromString(src, 'text/html');
+    doc.querySelectorAll('script,style,head').forEach(e => e.remove());
+    const raw = doc.body.innerHTML
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|div|li|tr|h[1-6]|blockquote|pre|section|article)>/gi, '\n')
+      .replace(/<[^>]+>/g, '');
+    const ta = document.createElement('textarea');
+    ta.innerHTML = raw.replace(/<[^>]+>/g, '');
+    return ta.value.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  }
+
+  // ---------- Subtitle SRT <-> VTT ----------
+  function srtToVtt(text) {
+    const body = text.replace(/\r\n/g, '\n')
+      .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')
+      .trim();
+    return `WEBVTT\n\n${body}\n`;
+  }
+
+  function vttToSrt(text) {
+    const body = text.replace(/\r\n/g, '\n')
+      .replace(/^WEBVTT.*(\n-{2,}.*)?\n?/i, '')
+      .replace(/^(NOTE|STYLE|REGION)\b[\s\S]*?\n\n/gi, '')
+      .trim();
+    const out = [];
+    let n = 1;
+    for (const b of body.split(/\n\n+/).filter(b => b.trim())) {
+      const lines = b.split('\n');
+      const ti = lines.findIndex(l => l.includes('-->'));
+      if (ti < 0) continue;
+      const timing = lines[ti]
+        .replace(/(\d{2}:\d{2}:\d{2})\.(\d{3})/g, '$1,$2')
+        .replace(/\s+(align|position|line|size|region|vertical):\S+/g, '')
+        .trim();
+      out.push(`${n++}\n${timing}\n${lines.slice(ti + 1).join('\n').trim()}`);
+    }
+    return out.join('\n\n') + '\n';
+  }
+
+  // ---------- base64 ----------
   const fileToBase64 = async (file) => {
     const bytes = new Uint8Array(await file.arrayBuffer());
     let bin = '';
@@ -318,63 +601,115 @@ const Konversi = (() => {
 
   // ---------- jenis + dispatcher ----------
   const KINDS = {
-    image: { label: 'gambar', targets: ['webp', 'png', 'jpg', 'pdf'] },
-    audio: { label: 'audio', targets: ['wav'] },
+    image: { label: 'gambar', targets: ['webp', 'png', 'jpg', 'pdf', 'ico'] },
+    audio: { label: 'audio', targets: ['wav', 'mp3'] },
     pdf: { label: 'pdf', targets: ['docx', 'txt', 'png'] },
     docx: { label: 'docx', targets: ['txt', 'html'] },
-    json: { label: 'json', targets: ['csv', 'min', 'pretty'] },
-    csv: { label: 'csv', targets: ['json'] },
+    xlsx: { label: 'xlsx', targets: ['csv', 'json'] },
+    json: { label: 'json', targets: ['csv', 'tsv', 'xml', 'xlsx', 'min', 'pretty'] },
+    csv: { label: 'csv', targets: ['json', 'tsv', 'xlsx'] },
+    tsv: { label: 'tsv', targets: ['csv', 'json', 'xlsx'] },
+    xml: { label: 'xml', targets: ['json'] },
+    md: { label: 'md', targets: ['html', 'txt'] },
+    html: { label: 'html', targets: ['txt'] },
+    subtitle: { label: 'subtitle', targets: ['srt', 'vtt'] },
     text: { label: 'lain', targets: ['base64', 'txt'] },
   };
 
   function kindOf(file) {
     const t = (file.type || '').toLowerCase(), n = (file.name || '').toLowerCase();
+    const ext = n.slice(n.lastIndexOf('.'));
     if (t === 'application/pdf' || n.endsWith('.pdf')) return 'pdf';
     if (t.startsWith('image/')) return 'image';
     if (n.endsWith('.docx') || t.includes('wordprocessingml')) return 'docx';
-    if (t.startsWith('audio/') || (t.startsWith('video/') && !n.endsWith('.gif'))) return 'audio';
-    if (n.endsWith('.json') || t.includes('json')) return 'json';
-    if (n.endsWith('.csv')) return 'csv';
+    if (n.endsWith('.xlsx') || t.includes('spreadsheetml')) return 'xlsx';
+    if (ext === '.srt' || ext === '.vtt' || t.startsWith('text/vtt')) return 'subtitle';
+    if (ext === '.md' || ext === '.markdown') return 'md';
+    if (ext === '.html' || ext === '.htm' || t === 'text/html') return 'html';
+    if (ext === '.xml' || t.includes('xml')) return 'xml';
+    if (ext === '.json' || t.includes('json')) return 'json';
+    if (ext === '.tsv') return 'tsv';
+    if (ext === '.csv') return 'csv';
+    if (t.startsWith('audio/') || (t.startsWith('video/') && ext !== '.gif')) return 'audio';
     return 'text';
   }
 
   const blob = (s, type) => new Blob([s], { type });
+  const EXTMIME = {
+    csv: 'text/csv', tsv: 'text/tab-separated-values', json: 'application/json', xml: 'application/xml',
+    html: 'text/html', txt: 'text/plain', srt: 'application/x-subrip', vtt: 'text/vtt',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  };
 
   async function convert(file, target, quality = 0.92) {
     const k = kindOf(file), t = (target || KINDS[k].targets[0]).toLowerCase();
     const base = file.name.replace(/\.[^.]+$/, '');
+    const out = (ext, data) => ({ name: `${base}.${ext}`, blob: data });
 
     if (k === 'image') {
-      if (t === 'pdf') return { name: `${base}.pdf`, blob: await imageToPdf(file, quality) };
-      return { name: `${base}.${t === 'jpeg' ? 'jpg' : t}`, blob: await image(file, t, quality) };
+      if (t === 'pdf') return out('pdf', await imageToPdf(file, quality));
+      if (t === 'ico') return out('ico', await imageToIco(file));
+      return out(t === 'jpeg' ? 'jpg' : t, await image(file, t, quality));
     }
-    if (k === 'audio') return { name: `${base}.wav`, blob: await audioToWav(file) };
+    if (k === 'audio') {
+      return t === 'mp3' ? out('mp3', await audioToMp3(file)) : out('wav', await audioToWav(file));
+    }
     if (k === 'pdf') {
-      if (t === 'png') return { name: `${base}.png`, blob: await pdfToImage(file, 'png') };
+      if (t === 'png') return out('png', await pdfToImage(file, 'png'));
       const txt = await pdfToText(file);
-      if (t === 'docx') return { name: `${base}.docx`, blob: docxFromText(txt) };
-      return { name: `${base}.txt`, blob: blob(txt, 'text/plain') };
+      if (t === 'docx') return out('docx', docxFromText(txt));
+      return out('txt', blob(txt, 'text/plain'));
     }
     if (k === 'docx') {
       const xml = await docxParts(file);
-      if (t === 'html') return { name: `${base}.html`, blob: blob(docxToHtml(xml), 'text/html') };
-      return { name: `${base}.txt`, blob: blob(docxToText(xml), 'text/plain') };
+      return t === 'html' ? out('html', blob(docxToHtml(xml), 'text/html'))
+        : out('txt', blob(docxToText(xml), 'text/plain'));
+    }
+    if (k === 'subtitle') {
+      const src = await file.text();
+      const from = file.name.slice(file.name.lastIndexOf('.') + 1).toLowerCase();
+      const wantVtt = t === 'vtt' || (t !== 'srt' && from !== 'vtt');
+      return wantVtt ? out('vtt', blob(srtToVtt(src), EXTMIME.vtt)) : out('srt', blob(vttToSrt(src), EXTMIME.srt));
+    }
+    if (k === 'xlsx') {
+      const rows = await xlsxRows(file);
+      return t === 'json' ? out('json', blob(rowsToJson(rows), EXTMIME.json))
+        : out('csv', blob(rowsToText(rows, ','), EXTMIME.csv));
     }
 
     const src = await file.text();
-    if (k === 'csv') {                                   // csv -> json
-      const out = csvToJson(src);
-      return { name: `${base}.json`, blob: blob(t === 'min' ? minJson(out) : out, 'application/json') };
+    if (k === 'md') {
+      return t === 'txt' ? out('txt', blob(mdToText(src), 'text/plain'))
+        : out('html', blob(mdToHtml(src), EXTMIME.html));
     }
-    if (t === 'csv') return { name: `${base}.csv`, blob: blob(jsonToCsv(src), 'text/csv') };
-    if (t === 'json' || t === 'min') return { name: `${base}.json`, blob: blob(minJson(src), 'application/json') };
-    if (t === 'pretty') return { name: `${base}.json`, blob: blob(prettyJson(src), 'application/json') };
-    if (t === 'base64') return { name: `${base}.txt`, blob: blob(await fileToBase64(file), 'text/plain') };
-    return { name: `${base}.txt`, blob: file };
+    if (k === 'html') return out('txt', blob(htmlToText(src), 'text/plain'));
+    if (k === 'xml') return out('json', blob(xmlToJson(src), EXTMIME.json));
+    if (k === 'csv' || k === 'tsv') {
+      const rows = k === 'csv' ? parseCsv(src) : parseTsv(src);
+      if (t === 'json' || t === 'min') {
+        const j = rowsToJson(rows);
+        return out('json', blob(t === 'min' ? minJson(j) : j, EXTMIME.json));
+      }
+      if (t === 'xlsx') return out('xlsx', rowsToXlsx(rows));
+      return t === 'tsv' ? out('tsv', blob(rowsToText(rows, '\t'), EXTMIME.tsv))
+        : out('csv', blob(rowsToText(rows, ','), EXTMIME.csv));
+    }
+
+    if (t === 'csv') return out('csv', blob(jsonToCsv(src), EXTMIME.csv));
+    if (t === 'tsv') return out('tsv', blob(rowsToText(parseCsv(jsonToCsv(src)), '\t'), EXTMIME.tsv));
+    if (t === 'xml') return out('xml', blob(jsonToXml(src), EXTMIME.xml));
+    if (t === 'xlsx') return out('xlsx', rowsToXlsx(parseCsv(jsonToCsv(src))));
+    if (t === 'json' || t === 'min') return out('json', blob(minJson(src), EXTMIME.json));
+    if (t === 'pretty') return out('json', blob(prettyJson(src), EXTMIME.json));
+    if (t === 'base64') return out('txt', blob(await fileToBase64(file), 'text/plain'));
+    return out('txt', file);
   }
 
   return {
-    convert, image, imageToPdf, audioToWav, wav, pdfToText, pdfToImage, docxFromText, docxToText, docxToHtml,
-    jsonToCsv, csvToJson, parseCsv, fileToBase64, base64ToBlob, kindOf, KINDS, zipStore, unzipAll, docxParts,
+    convert, image, imageToIco, imageToPdf, audioToWav, audioToMp3, decodeAudio, wav,
+    pdfToText, pdfToImage, docxFromText, docxToText, docxToHtml, docxParts,
+    xlsxRows, rowsToXlsx, xmlToJson, jsonToXml, mdToHtml, mdToText, htmlToText,
+    srtToVtt, vttToSrt, jsonToCsv, csvToJson, parseCsv, parseTsv, parseDelim, rowsToJson,
+    fileToBase64, base64ToBlob, kindOf, KINDS, zipStore, unzipAll,
   };
 })();

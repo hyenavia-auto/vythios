@@ -125,6 +125,73 @@ const png = (() => {                       // PNG merah 10x10 lewat canvas
     ok('kind image', Konversi.kindOf(new File([], 'a.PNG', { type: 'image/png' })) === 'image');
     ok('kind audio', Konversi.kindOf(new File([], 'a.mp3', { type: 'audio/mpeg' })) === 'audio');
     ok('kind csv', Konversi.kindOf(new File([], 'a.csv', {})) === 'csv');
+    // 12. subtitle srt <-> vtt
+    const srtIn = '1\n00:00:01,500 --> 00:00:03,000\nHalo dunia\n\n2\n00:00:04,000 --> 00:00:05,250\nBaris dua\n';
+    const vtt = Konversi.srtToVtt(srtIn);
+    ok('srt->vtt header', vtt.startsWith('WEBVTT') && vtt.includes('00:00:01.500'), vtt.split('\n')[2]);
+    const srtBack = Konversi.vttToSrt(vtt);
+    ok('vtt->srt balik sama', srtBack.trim() === srtIn.trim(), srtBack.replace(/\n/g, '\\n'));
+
+    // 13. csv <-> tsv
+    const csvFile = new File(['a,b\n1,2\n3,4'], 'd.csv', { type: 'text/csv' });
+    const tsvOut = await Konversi.convert(csvFile, 'tsv');
+    const tsvText = await tsvOut.blob.text();
+    ok('csv->tsv tab', tsvOut.name === 'd.tsv' && tsvText.includes('\t') && !tsvText.includes(','), tsvText.replace(/\t/g, '\\t'));
+    const backCsv = await Konversi.convert(new File([tsvText], 'd.tsv', {}), 'csv');
+    ok('tsv->csv balik sama', (await backCsv.blob.text()) === 'a,b\n1,2\n3,4', await backCsv.blob.text());
+
+    // 14. xml <-> json
+    const xmlIn = '<toko><buku id="1"><judul>A &amp; B</judul></buku><buku id="2"><judul>C</judul></buku></toko>';
+    const xmlJson = JSON.parse(Konversi.xmlToJson(xmlIn));
+    ok('xml->json atribut+array', xmlJson.toko.buku.length === 2 && xmlJson.toko.buku[0]['@id'] === '1'
+      && xmlJson.toko.buku[0].judul === 'A & B', JSON.stringify(xmlJson.toko.buku[0]));
+    const xmlOut = Konversi.jsonToXml(JSON.stringify({ a: [1, 2], b: 'x<y' }));
+    ok('json->xml bentuk', xmlOut.trim().endsWith('</root>') && xmlOut.includes('<a>1</a>')
+      && xmlOut.includes('x&lt;y') && xmlOut.startsWith('<?xml'), xmlOut.split('\n')[1]);
+
+    // 15. markdown & html
+    const mdSrc = '# Judul\n\nTeks **tebal** dan `kode`.\n\n- satu\n- dua\n';
+    const mdHtml = Konversi.mdToHtml(mdSrc);
+    ok('md->html', mdHtml.includes('<h1>Judul</h1>') && mdHtml.includes('<strong>tebal</strong>')
+      && mdHtml.includes('<code>kode</code>') && mdHtml.includes('<li>satu</li>'));
+    const mdTxt = Konversi.mdToText(mdSrc);
+    ok('md->txt bersih', mdTxt.startsWith('Judul') && !mdTxt.includes('**') && !mdTxt.includes('# '), mdTxt.trim().split('\n')[0]);
+    const htmlTxt = Konversi.htmlToText('<h1>A</h1><p>B <b>tegas</b></p><script>x()<\/script>');
+    ok('html->txt', htmlTxt.includes('A') && htmlTxt.includes('tegas') && !htmlTxt.includes('x()'), htmlTxt.replace(/\n/g, '\\n'));
+
+    // 16. gambar -> ico
+    const icoBlob = (await Konversi.convert(src, 'ico')).blob;
+    const ib = await blobBytes(icoBlob);
+    ok('image->ico header', ib[0] === 0 && ib[1] === 0 && ib[2] === 1 && ib[3] === 0 && ib[4] === 1,
+      Array.from(ib.slice(0, 6)).join(','));
+    ok('image->ico payload PNG', ib[22] === 0x89 && ib[23] === 0x50, `${ib.length}b`);
+
+    // 17. csv -> xlsx -> baca balik
+    const xlsxBlob = (await Konversi.convert(new File(['nama,nilai\na,1\nb,2'], 'd.csv', {}), 'xlsx')).blob;
+    ok('xlsx mime', xlsxBlob.type.includes('spreadsheetml'));
+    const rows = await Konversi.xlsxRows(new File([xlsxBlob], 'd.xlsx', { type: xlsxBlob.type }));
+    ok('xlsx roundtrip', rows.length === 3 && rows[0][0] === 'nama' && rows[1][0] === 'a' && rows[1][1] === '1',
+      JSON.stringify(rows));
+    const xlsxJson = JSON.parse(await (await Konversi.convert(new File([xlsxBlob], 'd.xlsx', {}), 'json')).blob.text());
+    ok('xlsx->json', xlsxJson.length === 2 && xlsxJson[1].nama === 'b', JSON.stringify(xlsxJson[1]));
+
+    // 18. audio -> mp3 (butuh CDN lamejs)
+    try {
+      const sr2 = 44100, n2 = 44100;
+      const ab2 = new (window.OfflineAudioContext)(1, n2, sr2).createBuffer(1, n2, sr2);
+      const ch2 = ab2.getChannelData(0);
+      for (let i = 0; i < n2; i++) ch2[i] = Math.sin(2 * Math.PI * 220 * i / sr2) * 0.4;
+      const wavFile = new File([Konversi.wav(ab2)], 't.wav', { type: 'audio/wav' });
+      const mp3 = await Konversi.convert(wavFile, 'mp3');
+      const mb = await blobBytes(mp3.blob);
+      ok('wav->mp3 magic', mp3.name === 't.mp3' && (mb[0] === 0xff || String.fromCharCode(...mb.slice(0, 3)) === 'ID3'),
+        `${mb.length}b`);
+      const dec2 = await new (window.AudioContext)().decodeAudioData(await mp3.blob.arrayBuffer());
+      ok('mp3 durasi ~1s', Math.abs(dec2.length / dec2.sampleRate - 1) < 0.15, `${(dec2.length / dec2.sampleRate).toFixed(2)}s`);
+    } catch (e) {
+      ok('lamejs (butuh internet)', false, e.message);
+    }
+
   } catch (e) {
     ok('tidak ada exception', false, e.message);
   }

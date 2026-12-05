@@ -53,12 +53,12 @@
 
 <header>
   <h1>Vythios<span>.</span></h1>
-  <p>Gambar · audio · JSON/CSV · base64 — semua diproses di browser, file tidak diunggah ke server.</p>
+  <p>Konversi file apa pun di browser — tidak ada upload, tidak ada server.</p>
 </header>
 
 <div id="drop" tabindex="0" role="button" aria-label="Pilih atau jatuhkan file">
   <strong>Jatuhkan file di sini, atau klik untuk pilih</strong>
-  <small>Gambar: PNG/JPG/WebP/GIF/BMP/SVG · Audio: MP3/M4A/OGG/WAV/FLAC · PDF · Word (.docx) · JSON/CSV</small>
+  <small>Gambar · Audio · PDF · Word · Excel · JSON/XML/CSV/TSV · Markdown/HTML · Subtitle SRT/VTT</small>
   <input id="file" type="file" multiple hidden>
 </div>
 
@@ -71,13 +71,13 @@
 </div>
 
 <table>
-  <thead><tr><th>File</th><th>Ukuran</th><th>Jenis</th><th>Ke</th><th>Status</th><th></th></tr></thead>
+  <thead><tr><th>File</th><th>Ukuran</th><th>Jenis</th><th>Jadi</th><th>Status</th><th>Aksi</th></tr></thead>
   <tbody id="rows"><tr><td colspan="6" class="empty">Belum ada file.</td></tr></tbody>
 </table>
 
 <footer>
-  Mesin: Canvas (gambar), WebAudio (audio → WAV), pdf.js (PDF, dimuat saat dipakai), penulis DOCX/PDF internal.
-  PDF → Word mengambil teks saja; gambar & tata letak asli tidak ikut. Video/ZIP/XLSX belum didukung.
+  Mesin: Canvas (gambar), WebAudio + lamejs (audio), pdf.js (PDF), penulis DOCX/XLSX/PDF internal.
+  PDF → Word mengambil teks saja; PDF hasil scan jadi Word kosong. Video/PPTX/ZIP belum didukung.
 </footer>
 
 <script src="konversi.js"></script>
@@ -113,8 +113,9 @@ function render() {
 
 function add(files) {
   for (const f of files) {
-    const kind = Konversi.kindOf(f);
-    items.push({ file: f, kind, target: Konversi.KINDS[kind].targets[0] });
+    const kind = Konversi.kindOf(f), targets = Konversi.KINDS[kind].targets;
+    const from = f.name.slice(f.name.lastIndexOf('.') + 1).toLowerCase();
+    items.push({ file: f, kind, target: targets.find(t => t !== from) || targets[0] });
   }
   render();
 }
