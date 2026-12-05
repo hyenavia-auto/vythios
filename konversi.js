@@ -267,7 +267,12 @@ const Konversi = (() => {
     await ff.writeFile(src, new Uint8Array(await file.arrayBuffer()));
     if (onProgress) ff.on('progress', onProgress);
     try {
-      await ff.exec(['-i', src, ...args, out]);
+      try {
+        await ff.exec(['-i', src, ...args, out]);
+      } catch (e) {
+        // ffmpeg melempar string/objek, bukan Error — beri pesan yang bisa dibaca.
+        throw new Error('ffmpeg gagal memproses video ini (kodek tidak dikenal atau file rusak)');
+      }
       const data = await ff.readFile(out);
       return new Blob([data.buffer === undefined ? data : data.buffer], { type: VID_MIME[target] });
     } finally {
