@@ -5,6 +5,10 @@ const Konversi = (() => {
   const CDN = {
     pdf: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/',
     mp3: 'https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js',
+    // Wrapper UMD di-host sendiri: worker-nya dibuat dari path relatif script,
+    // kalau script dari CDN maka worker cross-origin dan Chrome menolaknya.
+    ffmpeg: 'assets/vendor/ffmpeg.js',
+    core: 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd/',
   };
 
   // ---------- util ----------
@@ -227,6 +231,48 @@ const Konversi = (() => {
     const tail = enc2.flush();
     if (tail.length) out.push(tail);
     return new Blob(out, { type: 'audio/mpeg' });
+  }
+
+  // ---------- video (ffmpeg.wasm, ~32 MB core, dimuat sekali) ----------
+  let ffReady;
+  const loadFfmpeg = () => ffReady || (ffReady = loadScript(CDN.ffmpeg, () => !!(window.FFmpegWASM && window.FFmpegWASM.FFmpeg))
+    .then(async () => {
+      const ff = new window.FFmpegWASM.FFmpeg();
+      const toUrl = async (u, type) => URL.createObjectURL(new Blob([await (await fetch(u)).arrayBuffer()], { type }));
+      await ff.load({
+        coreURL: await toUrl(CDN.core + 'ffmpeg-core.js', 'text/javascript'),
+        wasmURL: await toUrl(CDN.core + 'ffmpeg-core.wasm', 'application/wasm'),
+      });
+      return ff;
+    })
+    .catch(e => { ffReady = null; throw e; }));
+
+  const VID_MIME = { gif: 'image/gif', mp3: 'audio/mpeg' };
+  // Ponytail: hanya GIF & MP3. libx264/libvpx di build wasm single-thread
+  // menghabiskan memori tab sampai renderer crash (diuji, 2 core). Upgrade:
+  // pakai @ffmpeg/core-mt + COOP/COEP kalau hosting mendukung.
+  const GIF_FILTER = 'fps=10,scale=320:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5';
+  const VID_ARGS = t => ({
+    gif: ['-an', '-vf', GIF_FILTER, '-loop', '0'],
+    mp3: ['-vn', '-c:a', 'libmp3lame', '-b:a', '128k'],
+  }[t]);
+
+  // Ponytail: satu pass, tanpa progress granular; file besar (ratusan MB) bisa kehabisan memori tab.
+  async function videoTo(file, target, onProgress) {
+    const args = VID_ARGS(target);
+    if (!args) throw new Error('target video tidak didukung');
+    const ff = await loadFfmpeg();
+    const ext = (file.name.match(/\.[^.]+$/) || ['.mp4'])[0].toLowerCase();
+    const src = 'in' + ext, out = 'out.' + target;
+    await ff.writeFile(src, new Uint8Array(await file.arrayBuffer()));
+    if (onProgress) ff.on('progress', onProgress);
+    try {
+      await ff.exec(['-i', src, ...args, out]);
+      const data = await ff.readFile(out);
+      return new Blob([data.buffer === undefined ? data : data.buffer], { type: VID_MIME[target] });
+    } finally {
+      try { await ff.deleteFile(src); await ff.deleteFile(out); } catch {}
+    }
   }
 
   // ---------- PDF (pdf.js dari CDN) ----------
@@ -603,6 +649,7 @@ const Konversi = (() => {
   const KINDS = {
     image: { label: 'gambar', targets: ['webp', 'png', 'jpg', 'pdf', 'ico'] },
     audio: { label: 'audio', targets: ['wav', 'mp3'] },
+    video: { label: 'video', targets: ['gif', 'mp3'] },
     pdf: { label: 'pdf', targets: ['docx', 'txt', 'png'] },
     docx: { label: 'docx', targets: ['txt', 'html'] },
     xlsx: { label: 'xlsx', targets: ['csv', 'json'] },
@@ -630,7 +677,8 @@ const Konversi = (() => {
     if (ext === '.json' || t.includes('json')) return 'json';
     if (ext === '.tsv') return 'tsv';
     if (ext === '.csv') return 'csv';
-    if (t.startsWith('audio/') || (t.startsWith('video/') && ext !== '.gif')) return 'audio';
+    if (t.startsWith('video/') && ext !== '.gif') return 'video';
+    if (t.startsWith('audio/')) return 'audio';
     return 'text';
   }
 
@@ -641,7 +689,7 @@ const Konversi = (() => {
     xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   };
 
-  async function convert(file, target, quality = 0.92) {
+  async function convert(file, target, quality = 0.92, onProgress) {
     const k = kindOf(file), t = (target || KINDS[k].targets[0]).toLowerCase();
     const base = file.name.replace(/\.[^.]+$/, '');
     const out = (ext, data) => ({ name: `${base}.${ext}`, blob: data });
@@ -654,6 +702,7 @@ const Konversi = (() => {
     if (k === 'audio') {
       return t === 'mp3' ? out('mp3', await audioToMp3(file)) : out('wav', await audioToWav(file));
     }
+    if (k === 'video') return out(t, await videoTo(file, t, onProgress));
     if (k === 'pdf') {
       if (t === 'png') return out('png', await pdfToImage(file, 'png'));
       const txt = await pdfToText(file);
@@ -706,7 +755,7 @@ const Konversi = (() => {
   }
 
   return {
-    convert, image, imageToIco, imageToPdf, audioToWav, audioToMp3, decodeAudio, wav,
+    convert, image, imageToIco, imageToPdf,    audioToWav, audioToMp3, videoTo, decodeAudio, wav,
     pdfToText, pdfToImage, docxFromText, docxToText, docxToHtml, docxParts,
     xlsxRows, rowsToXlsx, xmlToJson, jsonToXml, mdToHtml, mdToText, htmlToText,
     srtToVtt, vttToSrt, jsonToCsv, csvToJson, parseCsv, parseTsv, parseDelim, rowsToJson,

@@ -192,6 +192,21 @@ const png = (() => {                       // PNG merah 10x10 lewat canvas
       ok('lamejs (butuh internet)', false, e.message);
     }
 
+    // 19. video -> mp3/gif. Berat (~32 MB core, puluhan detik) jadi hanya jalan
+    // kalau dibuka dengan ?ffmpeg. Butuh _t/sample.mp4 di sebelah halaman.
+    if (location.search.includes('ffmpeg')) {
+      try {
+        const vid = new File([await (await fetch('_t/sample.mp4')).blob()], 'sample.mp4', { type: 'video/mp4' });
+        const vm = await Konversi.convert(vid, 'mp3');
+        ok('video->mp3', vm.name === 'sample.mp3' && vm.blob.size > 10000, vm.blob.size + 'b');
+        const vg = await Konversi.convert(vid, 'gif');
+        const gb = await blobBytes(vg.blob);
+        ok('video->gif', String.fromCharCode(...gb.slice(0, 3)) === 'GIF' && vg.blob.size > 10000, vg.blob.size + 'b');
+      } catch (e) {
+        ok('ffmpeg (butuh internet)', false, e.message);
+      }
+    }
+
   } catch (e) {
     ok('tidak ada exception', false, e.message);
   }

@@ -9,6 +9,7 @@ https://hyenavia-auto.github.io/vythios/
 |---|---|
 | Gambar PNG/JPG/WebP/GIF/BMP/AVIF/SVG | WebP, PNG, JPG (kualitas diatur), PDF, ICO |
 | Audio MP3/M4A/OGG/WAV/FLAC/Opus | WAV 16-bit PCM, MP3 128 kbps |
+| Video MP4/MOV/MKV/WebM | GIF (320px, 10 fps), MP3 |
 | PDF | Word (.docx), TXT, PNG (halaman 1) |
 | Word .docx | TXT, HTML |
 | Excel .xlsx | CSV, JSON |
@@ -29,8 +30,11 @@ https://hyenavia-auto.github.io/vythios/
 - **DOCX → HTML/TXT**: paragraf dan teks saja, tanpa gambar/tabel/gaya.
 - **Markdown → HTML**: subset (heading, bold/italic, inline code, code block, list, quote, link, hr).
 - **MP3**: CBR 128 kbps tanpa tag ID3; audio keluar mengikuti sample rate AudioContext (biasanya 48 kHz).
-- CDN dipakai 2x dan hanya saat perlu: pdf.js (baca PDF), lamejs (tulis MP3). Format lain 100% offline.
-- Belum didukung: video, PPTX, ZIP, OCR, HEIC, AVIF encode, PDF merge/split.
+- **Video → GIF/MP3** memakai ffmpeg.wasm: core ~32 MB diunduh sekali saat dipakai pertama, lalu
+  di-cache browser. Lambat di mesin 2 core (~1,5 menit untuk klip 5 detik). Re-encode video (→ MP4/WebM)
+  sengaja tidak disediakan: encoder x264/VP8 di build wasm single-thread bikin tab kehabisan memori.
+- CDN dipakai hanya saat perlu: pdf.js (baca PDF), lamejs (tulis MP3), ffmpeg core (video). Sisanya offline.
+- Belum didukung: PPTX, ZIP, OCR, HEIC, AVIF encode, PDF merge/split, video re-encode.
 
 ## Pakai lokal
 
