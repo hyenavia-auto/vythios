@@ -8,13 +8,17 @@ Supporting line: *no upload, no server, no account.*
 
 ## Logo
 
-`assets/logo.svg` — a single V inside a rounded square, amber → red → teal gradient, one bright "vein"
-line on the left leg of the V. The V means conversion (two paths meeting at one point); the vein makes
-the process visible, and also nods to "vein" in the name.
+The mark is a **3D glossy V** on a rounded-square navy → violet gradient, wrapped by a thin glowing
+ribbon that runs gold at the lower-left and magenta at the upper-right, with a four-point gold sparkle.
+The ribbon reads as an orbit: files going in and coming back out converted.
 
-- Small sizes (16–48 px): use the rendered PNGs, not the SVG — the 70-unit stroke thins below 2 px.
-- Never put text inside the mark; the wordmark lives outside, to its right.
-- Clear space around the mark = 25% of the mark's side.
+- Raster art: `assets/logo.png` (1024×1024, transparent outside the squircle). There is no SVG version —
+  do not try to trace it, the shading and glow will not survive.
+- Small sizes (16–48 px) use the pre-rendered PNGs; the 1024 master is never shipped into the header
+  slot directly at small sizes.
+- In any composite (OG card, docs), clip the mark to a rounded rectangle before drawing it, otherwise
+  the rim glow shows as a faint square halo on dark backgrounds.
+- Clear space around the mark = 20% of the mark's side.
 
 ## Colour
 
@@ -26,6 +30,8 @@ the process visible, and also nods to "vein" in the name.
 | Ink | `#e9eef1` | headings, body |
 | Dim ink | `#8d979d` | metadata, hints |
 | Accent | `#f5c451` | CTAs, active chip, wordmark dot |
+| Brand violet | `#b388ff` | video badge, mark glow |
+| Brand magenta | `#ff6eb4` | OG ambience only, never on controls |
 | Success | `#6ee7a8` | smaller-output state |
 | Failure | `#ff7b72` | error state |
 
@@ -33,7 +39,8 @@ Per-type colours are for badges/thumbnails only: image `#f5c451`, audio `#6ee7a8
 pdf `#ff7b72`, docx `#7cb2ff`, xlsx `#4ecdc4`, json `#c792ea`, csv `#35c8b5`, xml `#ffb37a`,
 md `#9fe870`, html `#ff9f6b`, subtitle `#ffd166`.
 
-Rule: **one accent** (`#f5c451`) for actions; type colours never appear on buttons.
+Rule: **one accent** (`#f5c451`) for actions. The logo's violet/magenta stay in the mark and in ambient
+light; they never become button colours.
 
 ## Typography
 
@@ -50,7 +57,7 @@ Avoid "unlimited free", "revolutionary", "AI-powered" — the engine is determin
 
 | File | Size | Use |
 |---|---|---|
-| `assets/logo.svg` | — | header, source for every icon |
+| `assets/logo.png` | 1024 | master mark, source for every icon |
 | `assets/icon-512.png` | 512 | PWA, maskable |
 | `assets/icon-192.png` | 192 | PWA |
 | `assets/apple-touch-icon.png` | 180 | iOS home screen |
@@ -58,8 +65,8 @@ Avoid "unlimited free", "revolutionary", "AI-powered" — the engine is determin
 | `assets/favicon.ico` | 16+32+48 | browser tab |
 | `assets/og.png` | 1200×630 | link preview (OG/Twitter) |
 
-All PNGs are rendered from `assets/logo.svg` through a canvas, never drawn by hand — when the logo
-changes, re-render; do not edit the PNGs.
+All icons are downscales of `assets/logo.png` (LANCZOS). When the mark changes, regenerate them —
+never edit the small PNGs by hand.
 
 ## Theme
 
