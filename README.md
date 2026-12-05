@@ -1,37 +1,40 @@
-# Konversi — konverter file di browser
+# Vythios — konverter file di browser
 
-Aplikasi web statis. Nol dependency, nol backend, nol upload: semua konversi jalan di browser
-memakai API native (Canvas, WebAudio).
+Web app statis. Nol dependency npm, nol backend, nol upload: semua konversi jalan di browser.
+https://hyenavia-auto.github.io/vythios/
 
 ## Pakai
 
 Buka `index.html` langsung, atau host folder ini di mana saja (GitHub Pages / Netlify / Cloudflare Pages).
 
 ```bash
-# lokal
-python -m http.server 8080     # lalu buka http://localhost:8080
+python -m http.server 8080     # http://localhost:8080
 ```
 
 ## Format
 
-| Jenis input | Bisa jadi |
+| Input | Bisa jadi |
 |---|---|
-| Gambar PNG/JPG/WebP/GIF/BMP/AVIF/SVG | WebP, PNG, JPG (kualitas bisa diatur) |
+| Gambar PNG/JPG/WebP/GIF/BMP/AVIF/SVG | WebP, PNG, JPG (kualitas diatur), PDF |
+| PDF | Word (.docx), TXT, PNG (halaman 1) |
+| Word .docx | TXT, HTML |
 | Audio MP3/M4A/OGG/WAV/FLAC | WAV 16-bit PCM |
 | JSON | CSV, minify, pretty |
 | CSV | JSON |
 | file apa pun | base64 (.txt) |
 
-Catatan:
-- Audio keluar di sample rate AudioContext (biasanya 48 kHz) — file 8 kHz jadi lebih besar.
-- Video, PDF, DOCX, arsip ZIP belum didukung. Butuh engine tambahan (ffmpeg.wasm ~30 MB, pdf-lib, dsb).
-  Kalau perlu, itu tahap berikutnya.
-- Konversi gambar mempertahankan ukuran asli; resize/kompresi batch belum ada.
+Catatan penting:
+- **PDF -> Word hanya mengambil teks.** Gambar, tabel, kolom, dan tata letak asli tidak ikut.
+  PDF hasil scan (isinya gambar) menghasilkan Word kosong. Konversi yang mempertahankan layout butuh engine lain.
+- PDF dibaca via pdf.js dari CDN jsDelivr — butuh internet pada konversi PDF pertama.
+- DOCX dan PDF ditulis sendiri (zip store + XML/PDF minimal), tanpa library.
+- Audio keluar di sample rate AudioContext (biasanya 48 kHz).
+- Belum didukung: video, XLSX, PPTX, ZIP, OCR. Video butuh ffmpeg.wasm (~30 MB).
 
 ## Test
 
-`selftest.html` — 19 assert, berjalan di browser (butuh HTTP atau file://, keduanya jalan).
-Buka file itu, judul tab jadi `PASS 19` atau `FAIL n`.
+`selftest.html` — 32 assert di browser: gambar, audio, JSON/CSV, zip, docx tulis-baca, PDF tulis-render-baca.
+Judul tab jadi `PASS 32` atau `FAIL n`.
 
 ## Isi
 

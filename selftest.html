@@ -78,7 +78,50 @@ const png = (() => {                       // PNG merah 10x10 lewat canvas
     const rt = await blobBytes(Konversi.base64ToBlob(await b64.blob.text()));
     ok('base64 roundtrip', rt.length === 4 && rt[3] === 255, rt.join(','));
 
-    // 7. deteksi jenis
+    // 7. zip store roundtrip
+    const zipBytes = Konversi.zipStore([{ name: 'a.txt', data: new TextEncoder().encode('halo') },
+                                        { name: 'dir/b.bin', data: new Uint8Array([0, 255, 7]) }]);
+    ok('zip header PK', String.fromCharCode(...zipBytes.slice(0, 2)) === 'PK');
+    const un = await Konversi.unzipAll(zipBytes);
+    ok('zip roundtrip isi', new TextDecoder().decode(un.get('a.txt')) === 'halo'
+      && un.get('dir/b.bin')[1] === 255, [...un.keys()].join(','));
+
+    // 8. docx: tulis -> baca balik
+    const docxBlob = Konversi.docxFromText('Baris satu <tag> & "kutip"\nBaris dua');
+    ok('docx mime', docxBlob.type.includes('wordprocessingml'));
+    const dx = new File([docxBlob], 't.docx', { type: docxBlob.type });
+    ok('kind docx', Konversi.kindOf(dx) === 'docx');
+    const dxTxt = Konversi.docxToText(await Konversi.docxParts(dx));
+    ok('docx roundtrip teks', dxTxt.includes('Baris satu <tag> & "kutip"') && dxTxt.includes('Baris dua'), dxTxt.trim());
+
+    // 9. gambar -> pdf
+    const pdfBlob = (await Konversi.convert(src, 'pdf')).blob;
+    const pb = await blobBytes(pdfBlob);
+    const head = String.fromCharCode(...pb.slice(0, 8));
+    ok('pdf mime', pdfBlob.type === 'application/pdf');
+    ok('pdf header', head.startsWith('%PDF-1.4'), head);
+    ok('pdf trailer', new TextDecoder().decode(pb.slice(-8)).includes('%%EOF'));
+    ok('pdf Image XObject', new TextDecoder().decode(pb.slice(0, 600)).includes('DCTDecode'));
+
+    // 10. pdf.js: pdf -> png & pdf -> docx (butuh internet untuk CDN)
+    try {
+      const pdfFile = new File([pdfBlob], 'img.pdf', { type: 'application/pdf' });
+      ok('kind pdf', Konversi.kindOf(pdfFile) === 'pdf');
+      const pngBlob = await Konversi.convert(pdfFile, 'png');
+      const bmp2 = await createImageBitmap(pngBlob.blob);
+      const c3 = document.createElement('canvas');
+      c3.width = c3.height = 10; c3.getContext('2d').drawImage(bmp2, 0, 0);
+      const p3 = c3.getContext('2d').getImageData(5, 5, 1, 1).data;
+      ok('pdf->png render', bmp2.width > 0 && p3[0] > 200 && p3[1] < 60, `${bmp2.width}x${bmp2.height} rgb(${p3[0]},${p3[1]},${p3[2]})`);
+      const asDocx = await Konversi.convert(pdfFile, 'docx');
+      ok('pdf->docx dibuat', asDocx.name === 'img.docx' && (await asDocx.blob.size) > 0, `${await asDocx.blob.size}b`);
+      const asTxt = await Konversi.convert(pdfFile, 'txt');
+      ok('pdf->txt tanpa teks = kosong', (await asTxt.blob.text()).trim() === '');
+    } catch (e) {
+      ok('pdf.js (butuh internet)', false, e.message);
+    }
+
+    // 11. deteksi jenis
     ok('kind image', Konversi.kindOf(new File([], 'a.PNG', { type: 'image/png' })) === 'image');
     ok('kind audio', Konversi.kindOf(new File([], 'a.mp3', { type: 'audio/mpeg' })) === 'audio');
     ok('kind csv', Konversi.kindOf(new File([], 'a.csv', {})) === 'csv');
