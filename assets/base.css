@@ -1,0 +1,28 @@
+/* Vythios — shared foundation: tokens, scrollbars, reset. Page CSS builds on this file. */
+:root {
+  color-scheme: dark;
+
+  --bg: #0b0d0e; --panel: #14181a; --panel2: #1a1f22;
+  --line: #262d30; --line-strong: #3a444a; --scroll: #333c41;
+
+  --ink: #e9eef1; --ink-2: #c3ccd1; --dim: #9fabb1; --dim-2: #8d979d;
+  --accent: #f5c451; --ok: #6ee7a8; --bad: #ff7b72; --violet: #b388ff;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  --glass: color-mix(in oklab, #171c1f 66%, transparent);
+  --glass-2: color-mix(in oklab, #1b2124 72%, transparent);
+  --glass-brd: rgba(255, 255, 255, .22);
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, .07);
+  --blur: blur(16px) saturate(1.3);
+}
+
+* { box-sizing: border-box; }
+
+html { scrollbar-color: var(--scroll) var(--bg); scrollbar-width: thin; }
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 5px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
