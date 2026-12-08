@@ -100,6 +100,14 @@ const EDITOR = (() => {
         lines.forEach((line, i) => {
           page.drawText(line, { x: m.x, y: m.y - i * (size * 1.25), size, font, color: rgb(0.05, 0.05, 0.06) });
         });
+      } else if (m.type === 'replace') {
+        // typewriter: tutup teks lama dengan kotak putih, tulis pengganti di baseline yang sama
+        const size = m.size || 12;
+        page.drawRectangle({
+          x: m.x - 0.6, y: m.y - size * 0.3, width: m.w + 1.2, height: size * 1.2,
+          color: rgb(1, 1, 1), borderWidth: 0,
+        });
+        page.drawText(m.text, { x: m.x, y: m.y, size, font, color: rgb(0.05, 0.05, 0.06) });
       } else if (m.type === 'path') {
         const pts = m.points || [];
         for (let i = 1; i < pts.length; i++) {
@@ -218,6 +226,18 @@ const EDITOR = (() => {
   }
 
   // ---------- teks ----------
+  // potongan teks yang bisa diklik: koordinat PDF (origin kiri-bawah), ukuran dari matriks font
+  async function textItems(bytes, index) {
+    const pj = await pdfjs();
+    const pdf = await pj.getDocument({ data: bytes.slice(0) }).promise;
+    const tc = await (await pdf.getPage(index + 1)).getTextContent();
+    return tc.items.filter(it => it.str.trim()).map(it => {
+      const t = it.transform;
+      const size = Math.hypot(t[2], t[3]) || Math.abs(t[3]) || 12;
+      return { str: it.str, x: t[4], y: t[5], w: it.width, size };
+    });
+  }
+
   async function extractText(bytes) {
     const pj = await pdfjs();
     const pdf = await pj.getDocument({ data: bytes.slice(0) }).promise;
@@ -229,5 +249,5 @@ const EDITOR = (() => {
     return { pages: pdf.numPages, text: pages.map((t, i) => `--- page ${i + 1} ---\n${t}`).join('\n\n') };
   }
 
-  return { loadScript, lib, pdfjs, open, pageMeta, renderPage, formFields, fillForm, exportPdf, splitRange, merge, embedImage, extractText };
+  return { loadScript, lib, pdfjs, open, pageMeta, renderPage, formFields, fillForm, exportPdf, splitRange, merge, embedImage, extractText, textItems };
 })();

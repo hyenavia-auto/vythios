@@ -36,8 +36,6 @@
   h1 { font-size: 22px; margin: 0; letter-spacing: -.02em; }
   h1 span { color: var(--accent); }
   header p { margin: 0; color: var(--dim); font-size: 12.5px; }
-  header a { margin-left: auto; color: #c3ccd1; font-size: 12.5px; text-decoration: none; border: 1px solid var(--line); padding: 7px 12px; border-radius: 8px; }
-  header a:hover { color: var(--ink); border-color: var(--line-strong); }
 
   button, select, input[type=text], input[type=number] { font: inherit; color: inherit; }
   button {
@@ -131,7 +129,10 @@
     <h1>Vythios<span>.</span> PDF editor</h1>
     <p>Reorder, rotate, annotate and fill forms — nothing leaves your device.</p>
   </div>
-  <a href="index.html">Converter</a>
+  <nav class="seg" aria-label="Sections">
+    <a href="index.html">Convert</a>
+    <a href="editor.html" aria-current="page">PDF editor</a>
+  </nav>
 </header>
 
 <main>
@@ -144,6 +145,7 @@
 <div class="bar">
   <button id="tSelect" class="on" title="Select">Select</button>
   <button id="tText" title="Place text">Text</button>
+  <button id="tEdit" title="Typewriter: click a line of existing text and type its replacement. The original is covered, not deleted — it stays in the file's text layer.">Replace</button>
   <select id="tSize" title="Text size" aria-label="Text size"><option>10</option><option selected>12</option><option>16</option><option>20</option><option>28</option></select>
   <input id="tValue" type="text" placeholder="text to place…" aria-label="Text content">
   <div class="sep"></div>
@@ -194,7 +196,7 @@
 
 <footer>
   Engines: pdf.js (render), pdf-lib (page ops, annotations, forms). Runs offline after first load.
-  Existing text cannot be edited in place — annotations are drawn on top as a separate layer.
+  Existing text: the Replace tool covers it and writes new text on top — the original stays in the text layer, nothing is reflowed.
 </footer>
 
 <input id="imgPick" type="file" accept="image/png,image/jpeg" hidden>
@@ -258,7 +260,7 @@ async function load(file) {
     const doc = await EDITOR.open(sourceBytes);
     const meta = EDITOR.pageMeta(doc);
     pages = meta.map(m => ({ src: m.i, rot: 0, marks: [], w: m.width, h: m.height }));
-    sel = 0; formValues = {}; assets = {};
+    sel = 0; formValues = {}; assets = {}; textCache = { key: -1, items: [] };
     empty.style.display = 'none';
     formEl.classList.remove('open'); formEl.classList.add('open');
     await buildThumbs();
@@ -351,7 +353,7 @@ function mount(canvas, vp) {
   ink.width = canvas.width; ink.height = canvas.height;
   ink.style.width = canvas.style.width = vp.width + 'px';
   ink.style.height = canvas.style.height = vp.height + 'px';
-  ink.style.cursor = tool === 'select' ? 'default' : 'crosshair';
+  ink.style.cursor = tool === 'select' ? 'default' : tool === 'edit' ? 'text' : 'crosshair';
   wrap.append(canvas, ink);
   drawInk();
 }
@@ -393,9 +395,18 @@ function drawInk() {
       x.fillRect(Math.min(p[0], p2[0]) * dpr, Math.min(p[1], p2[1]) * dpr, Math.abs(p2[0] - p[0]) * dpr, Math.abs(p2[1] - p[1]) * dpr);
     } else if (m.type === 'text') {
       const p = viewport.convertToViewportPoint(m.x, m.y);
+      const s = (m.size || 12) * viewport.scale * dpr;
       x.fillStyle = '#111';
-      x.font = `${(m.size || 12) * dpr}px system-ui, sans-serif`;
-      String(m.text).split('\n').forEach((line, i) => x.fillText(line, p[0] * dpr, p[1] * dpr + i * (m.size || 12) * dpr * 1.25));
+      x.font = `${s}px system-ui, sans-serif`;
+      String(m.text).split('\n').forEach((line, i) => x.fillText(line, p[0] * dpr, p[1] * dpr + i * s * 1.25));
+    } else if (m.type === 'replace') {
+      const p = viewport.convertToViewportPoint(m.x, m.y);
+      const s = (m.size || 12) * viewport.scale;   // pt -> px on this page's zoom
+      x.fillStyle = '#fff';
+      x.fillRect(p[0] * dpr, (p[1] - s * 0.9) * dpr, m.w * viewport.scale * dpr, s * 1.2 * dpr);
+      x.fillStyle = '#111';
+      x.font = `${s * dpr}px system-ui, sans-serif`;
+      x.fillText(m.text, p[0] * dpr, p[1] * dpr);
     } else if (m.type === 'path') {
       x.strokeStyle = '#d9182b'; x.lineWidth = (m.width || 1.5) * dpr; x.lineJoin = x.lineCap = 'round';
       x.beginPath();
@@ -412,13 +423,13 @@ function drawInk() {
 }
 
 /* ---------- alat ---------- */
-const tools = ['tSelect', 'tText', 'tMark', 'tPen', 'tImg'];
+const tools = ['tSelect', 'tText', 'tEdit', 'tMark', 'tPen', 'tImg'];
 tools.forEach(id => {
   document.getElementById(id).onclick = () => {
     tool = id.replace('t', '').toLowerCase();
     tools.forEach(t => document.getElementById(t).classList.toggle('on', t === id));
     const ink = document.getElementById('ink');
-    if (ink) ink.style.cursor = tool === 'select' ? 'default' : 'crosshair';
+    if (ink) ink.style.cursor = tool === 'select' ? 'default' : tool === 'edit' ? 'text' : 'crosshair';
     if (tool === 'img') { if (!pendingImg) imgPick.click(); }
   };
 });
@@ -432,6 +443,26 @@ imgPick.onchange = async e => {
 undo.onclick = () => { activeMarks().pop(); drawInk(); };
 clearBtn.onclick = () => { pages.forEach(p => p.marks = []); drawInk(); note('Marks cleared'); };
 
+/* ---------- typewriter: ganti teks yang sudah ada ---------- */
+// batas jujur: teks baru memakai Helvetica, tidak reflow, panjang melewati teks lama akan menimpa tetangganya
+let textCache = { key: -1, items: [] };
+async function editAt(px, py) {
+  const p = pages[sel];
+  if (!p || p.blank) return note('Nothing to replace on a blank page', true);
+  note('Reading text…');
+  if (textCache.key !== p.src) textCache = { key: p.src, items: await EDITOR.textItems(sourceBytes, p.src) };
+  const hit = textCache.items.find(i =>
+    px >= i.x - 2 && px <= i.x + i.w + 2 && py >= i.y - i.size * 0.35 && py <= i.y + i.size);
+  if (!hit) return note('No text under the cursor — click on a line of text', true);
+  const next = prompt(`Replace "${hit.str.trim()}":`, hit.str.trim());
+  if (next === null) return;
+  const text = next.trim();
+  if (!text) return;
+  activeMarks().push({ type: 'replace', x: hit.x, y: hit.y, w: hit.w, size: hit.size, text });
+  drawInk(); clearBtn.disabled = false;
+  note('Text replaced · original covered, still in the text layer · export to apply');
+}
+
 document.getElementById('ink') /* dibuat ulang tiap render; listener dipasang di stage */;
 let drag = null;
 stage.addEventListener('pointerdown', e => {
@@ -441,6 +472,7 @@ stage.addEventListener('pointerdown', e => {
   const r = ink.getBoundingClientRect();
   const vx = e.clientX - r.left, vy = e.clientY - r.top;
   const [px, py] = viewport.convertToPdfPoint(vx, vy);
+  if (tool === 'edit') { editAt(px, py); return; }
   if (tool === 'text') {
     const text = (tValue.value || '').trim();
     if (!text) return note('Type the text first', true);
@@ -662,7 +694,7 @@ addPick.onchange = async e => {
     const before = pages.length;
     pages = EDITOR.pageMeta(doc).map(m => ({ src: m.i, rot: 0, marks: [], w: m.width, h: m.height }));
     sel = Math.min(sel, pages.length - 1);
-    assets = {}; pendingImg = null;
+    assets = {}; pendingImg = null; textCache = { key: -1, items: [] };
     await buildThumbs(); await renderSel(); await loadFormFields();
     toEl.max = fromEl.max = pages.length; fromEl.value = pages.length;
     note(`Merged: ${pages.length} pages (was ${before}). Annotations were reset.`);

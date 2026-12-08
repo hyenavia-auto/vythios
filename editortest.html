@@ -154,6 +154,22 @@ function countPixels(canvas, test) {
     // --- 11. ekstrak teks semua halaman
     const tx = await EDITOR.extractText(bytes);
     assert(tx.pages === 3 && tx.text.includes('PAGE 3'), 'text: extracted from every page', tx.text.length + ' chars');
+
+    // --- 12. typewriter: textItems memberi bbox baris, replace menutup glyph lama
+    const ti = await EDITOR.textItems(bytes, 0);
+    assert(ti.length === 1 && ti[0].str.trim() === 'PAGE 1' && ti[0].size > 20 && ti[0].w > 50, 'textItems: line bbox + size', JSON.stringify(ti[0]));
+    const d12 = await EDITOR.exportPdf(bytes, { order: [0], marks: [{ page: 0, type: 'replace', x: ti[0].x, y: ti[0].y, w: ti[0].w, size: ti[0].size, text: 'HI' }] });
+    const b12 = new Uint8Array(await d12.arrayBuffer());
+    assert((await pageText(b12, 0)).includes('HI'), 'replace: new text written', (await pageText(b12, 0)).slice(0, 24));
+    const darkIn = async (b) => {
+      const r = await EDITOR.renderPage(b, 0, 2);
+      const vp = r.viewport.convertToViewportPoint(ti[0].x + ti[0].w * 0.62, ti[0].y);
+      const d = r.canvas.getContext('2d').getImageData(Math.round(vp[0]), Math.round(vp[1]) - 46, Math.round(ti[0].w * 0.36), 34).data;
+      let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 120) n++;
+      return n;
+    };
+    const before12 = await darkIn(bytes), after12 = await darkIn(b12);
+    assert(before12 > 40 && after12 === 0, 'replace: old glyphs covered by white box', before12 + ' -> ' + after12 + ' dark px');
   } catch (e) {
     log(false, 'unexpected error', e.message);
   }

@@ -41,7 +41,8 @@ https://hyenavia-auto.github.io/vythios/
 
 A second page for working on a PDF before/without converting it: reorder, rotate, duplicate, delete and
 merge pages, insert blank pages, place text, highlight rectangles, freehand pen, stamp a signature image,
-fill AcroForm fields, and split a page range out to a new file. Export extras: page numbers (`1 / N`),
+fill AcroForm fields, retype existing text (the `Replace` tool covers the old line and draws the new one at
+the same baseline), and split a page range out to a new file. Export extras: page numbers (`1 / N`),
 a diagonal watermark, text extraction to `.txt`, and any page as PNG. Everything is vector: placed text
 stays selectable and searchable.
 
@@ -49,8 +50,10 @@ Same rules as the converter — no upload, no server. pdf.js renders the pages, 
 writes the result; both load from CDN on first use.
 
 Limits: one PDF at a time (merge appends whole files, no cross-file page drag), no redaction (black boxes
-cover, the text underneath stays in the file), no OCR, and page thumbnails are capped at 110 px wide on
-phones.
+cover, the text underneath stays in the file — same for `Replace`: the original line is hidden, not deleted),
+replacement text is always Helvetica at the source size with no reflow, so a longer string overruns its
+neighbours and a shorter one leaves the covered box visible on a coloured background, no OCR, and page
+thumbnails are capped at 110 px wide on phones.
 
 ## Run locally
 
