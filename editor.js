@@ -1,0 +1,200 @@
+/* Vythios PDF editor core — pdf-lib dari CDN, semua jalan di browser.
+   Model: dokumen sumber tetap utuh; "pages" adalah urutan tampilan + anotasi.
+   Ekspor = rebuild dari sumber (copyPages) -> rotate -> gambar anotasi -> save. */
+const EDITOR = (() => {
+  const CDN = {
+    lib: 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js',
+    pdf: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/',
+  };
+
+  // ---------- pemuat skrip (sama pola dengan konversi.js) ----------
+  const loading = new Map();
+  function loadScript(src, ready, timeout = 20000) {
+    if (ready()) return Promise.resolve();
+    if (loading.has(src)) return loading.get(src);
+    const p = new Promise((res, rej) => {
+      const s = document.createElement('script');
+      let done = false;
+      const fail = msg => { if (done) return; done = true; clearTimeout(t); s.remove(); loading.delete(src); rej(new Error(msg)); };
+      const t = setTimeout(() => fail('CDN not responding (timeout) — needs internet'), timeout);
+      s.src = src;
+      s.onload = () => { if (done) return; done = true; clearTimeout(t); ready() ? res() : fail('library loaded but not ready'); };
+      s.onerror = () => fail('failed to load library from CDN (needs internet)');
+      document.head.append(s);
+    });
+    loading.set(src, p);
+    return p;
+  }
+
+  const lib = () => loadScript(CDN.lib, () => !!window.PDFLib).then(() => window.PDFLib);
+
+  // pdf.js: worker di-fetch jadi blob same-origin, kalau tidak getDocument menggantung
+  let pdfjsReady;
+  const pdfjs = () => pdfjsReady || (pdfjsReady = loadScript(CDN.pdf + 'pdf.min.js', () => !!window.pdfjsLib)
+    .then(async () => {
+      const code = await (await fetch(CDN.pdf + 'pdf.worker.min.js')).text();
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+      return window.pdfjsLib;
+    })
+    .catch(e => { pdfjsReady = null; throw e; }));
+
+  // ---------- buka & render ----------
+  async function open(bytes) {
+    const { PDFDocument } = await lib();
+    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+    return doc;
+  }
+
+  const pageMeta = doc => doc.getPages().map((p, i) => {
+    const { width, height } = p.getSize();
+    return { i, width, height, rot: p.getRotation().angle };
+  });
+
+  async function renderPage(bytes, index, scale = 1) {
+    const pj = await pdfjs();
+    const pdf = await pj.getDocument({ data: bytes.slice(0) }).promise;
+    const page = await pdf.getPage(index + 1);
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+    const points = Math.round(viewport.userUnit ? 1 : 1);
+    return { canvas, viewport, page, pdf, points };
+  }
+
+  // ---------- isi form ----------
+  // Deteksi jenis lewat kemampuan, bukan constructor.name: build CDN pdf-lib diminifikasi ('PDFTextField' jadi 'r').
+  const kind = f => typeof f.isChecked === 'function' ? 'checkbox'
+    : typeof f.getOptions === 'function' ? 'choice' : 'text';
+  const selected = f => { const s = f.getSelected(); return (Array.isArray(s) ? s[0] : s) || ''; };
+
+  async function formFields(bytes) {
+    const doc = await open(bytes);
+    return doc.getForm().getFields().map(f => {
+      const type = kind(f);
+      let value = '', options = [];
+      try {
+        if (type === 'text') value = f.getText() || '';
+        else if (type === 'checkbox') value = f.isChecked() ? 'on' : '';
+        else { options = f.getOptions() || []; value = selected(f); }
+      } catch { /* field rusak: biarkan kosong */ }
+      return { name: f.getName(), type, value, options };
+    });
+  }
+
+  // values: { fieldName: string } ; checkbox: 'on' | ''
+  async function fillForm(doc, values) {
+    for (const f of doc.getForm().getFields()) {
+      const name = f.getName();
+      if (!(name in values)) continue;
+      const v = values[name];
+      try {
+        const t = kind(f);
+        if (t === 'text') f.setText(String(v || ''));
+        else if (t === 'checkbox') { v ? f.check() : f.uncheck(); }
+        else if (v) f.select(v);
+      } catch { /* tipe tidak didukung: lewati, jangan gagalkan seluruh ekspor */ }
+    }
+  }
+
+  // ---------- anotasi ----------
+  // marks: { page, type:'text'|'rect'|'path'|'image', ... } dalam koordinat PDF (origin kiri-bawah)
+  async function drawMarks(doc, marks, assets) {
+    const { rgb, StandardFonts } = await lib();
+    const pages = doc.getPages();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    for (const m of marks) {
+      const page = pages[m.page];
+      if (!page) continue;
+      if (m.type === 'rect') {
+        page.drawRectangle({
+          x: m.x, y: m.y, width: m.w, height: m.h,
+          color: rgb(1, 0.83, 0.2), opacity: 0.32, borderWidth: 0,
+        });
+      } else if (m.type === 'text') {
+        const size = m.size || 12;
+        const lines = String(m.text || '').split('\n');
+        lines.forEach((line, i) => {
+          page.drawText(line, { x: m.x, y: m.y - i * (size * 1.25), size, font, color: rgb(0.05, 0.05, 0.06) });
+        });
+      } else if (m.type === 'path') {
+        const pts = m.points || [];
+        for (let i = 1; i < pts.length; i++) {
+          page.drawLine({
+            start: { x: pts[i - 1][0], y: pts[i - 1][1] },
+            end: { x: pts[i][0], y: pts[i][1] },
+            thickness: m.width || 1.5,
+            color: rgb(0.85, 0.1, 0.15),
+            lineCap: 1,
+          });
+        }
+      } else if (m.type === 'image' && assets[m.asset]) {
+        const img = assets[m.asset];
+        page.drawImage(img, { x: m.x, y: m.y, width: m.w, height: m.h });
+      }
+    }
+  }
+
+  async function embedImage(doc, blobOrBytes) {
+    const { PNG, JPEG } = { PNG: 'image/png', JPEG: 'image/jpeg' };
+    const type = blobOrBytes.type || '';
+    const bytes = new Uint8Array(await new Response(blobOrBytes).arrayBuffer());
+    if (type === PNG || (bytes[0] === 0x89 && bytes[1] === 0x50)) return doc.embedPng(bytes);
+    return doc.embedJpg(bytes);
+  }
+
+  // ---------- ekspor ----------
+  // opts: { order: [srcIndex...], rotate: {srcIndex: deg}, marks: [...], images: {id: blob}, form: {name: value} }
+  async function exportPdf(sourceBytes, opts = {}) {
+    const { PDFDocument, degrees } = await lib();
+    const src = await open(sourceBytes);
+    const all = src.getPages().map((_, i) => i);
+    const order = opts.order && opts.order.length ? opts.order : all;
+    const rotate = opts.rotate || {};
+    const rebuild = order.length !== all.length || order.some((s, i) => s !== i) || Object.values(rotate).some(Boolean);
+
+    const values = opts.form || {};
+    if (Object.keys(values).length) await fillForm(src, values);
+    // copyPages tidak membawa AcroForm: kalau halaman dirakit ulang, field harus dibakar dulu
+    if (rebuild) { try { src.getForm().flatten(); } catch { /* dokumen tanpa form */ } }
+
+    let out = src;
+    if (rebuild) {
+      out = await PDFDocument.create();
+      const copied = await out.copyPages(src, order);
+      copied.forEach((p, i) => {
+        out.addPage(p);
+        const deg = rotate[order[i]] || 0;
+        if (deg) p.setRotation(degrees((p.getRotation().angle + deg) % 360));
+      });
+    }
+
+    const assets = {};
+    for (const [id, img] of Object.entries(opts.images || {})) assets[id] = await embedImage(out, img);
+    await drawMarks(out, opts.marks || [], assets);
+
+    return new Blob([await out.save()], { type: 'application/pdf' });
+  }
+
+  async function splitRange(bytes, from, to) {
+    const doc = await open(bytes);
+    const n = doc.getPageCount();
+    const a = Math.max(1, Math.min(from | 0, n)) - 1;
+    const b = Math.max(a + 1, Math.min(to | 0 || n, n));
+    return exportPdf(bytes, { order: Array.from({ length: b - a }, (_, i) => a + i) });
+  }
+
+  async function merge(blobs) {
+    const { PDFDocument } = await lib();
+    const out = await PDFDocument.create();
+    for (const blob of blobs) {
+      const src = await open(new Uint8Array(await blob.arrayBuffer()));
+      const pages = await out.copyPages(src, src.getPages().map((_, i) => i));
+      pages.forEach(p => out.addPage(p));
+    }
+    return new Blob([await out.save()], { type: 'application/pdf' });
+  }
+
+  return { loadScript, lib, pdfjs, open, pageMeta, renderPage, formFields, fillForm, exportPdf, splitRange, merge, embedImage };
+})();

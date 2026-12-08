@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vythios — PDF editor selftest</title>
+<style>
+  body { background: #0b0d0e; color: #e9eef1; font: 13px/1.6 ui-monospace, Consolas, monospace; padding: 24px; }
+  .pass { color: #6ee7a8; } .fail { color: #ff7b72; } h1 { font-size: 16px; }
+  pre { white-space: pre-wrap; margin: 0; }
+</style>
+</head>
+<body>
+<h1>Vythios PDF editor · selftest</h1>
+<pre id="out">running…</pre>
+<script src="editor.js"></script>
+<script>
+/* rAF shim: headless/tab-hidden browser tidak pernah menjalankan requestAnimationFrame,
+   padahal pdf.js memakainya untuk chunk render. Di tab normal shim ini tidak dipakai. */
+if (!document.visibilityState || document.visibilityState === 'hidden') {
+  window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 8);
+}
+
+let pass = 0, fail = 0;
+const out = document.getElementById('out');
+const rows = [];
+const log = (ok, name, extra) => { rows.push(`${ok ? '✓' : '✗'} ${name}${extra ? ' — ' + extra : ''}`); ok ? pass++ : fail++; out.textContent = `${pass} passed, ${fail} failed\n\n` + rows.join('\n'); };
+
+function assert(ok, name, extra) { log(!!ok, name, extra); }
+const wait = ms => new Promise(r => setTimeout(r, ms));
+window.__selftest = { pass: () => pass, fail: () => fail };
+
+// helper: hitung piksel yang mirip warna tertentu
+function countPixels(canvas, test) {
+  const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+  let n = 0;
+  for (let i = 0; i < d.length; i += 4) if (test(d[i], d[i + 1], d[i + 2])) n++;
+  return n;
+}
+
+(async () => {
+  try {
+    const { PDFDocument, StandardFonts, rgb } = await EDITOR.lib();
+
+    // --- fixture: 3 halaman + text field
+    async function makePdf() {
+      const d = await PDFDocument.create();
+      const f = await d.embedFont(StandardFonts.Helvetica);
+      for (let i = 1; i <= 3; i++) {
+        const p = d.addPage([400, 520]);
+        p.drawText('PAGE ' + i, { x: 60, y: 440, size: 30, font: f, color: rgb(0, 0, 0) });
+      }
+      const tf = d.getForm().createTextField('full_name');
+      tf.addToPage(d.getPages()[0], { x: 60, y: 300, width: 220, height: 24 });
+      return new Uint8Array(await d.save());
+    }
+    const bytes = await makePdf();
+    const pageText = async (b, i) => {
+      const pj = await EDITOR.pdfjs();
+      const pdf = await pj.getDocument({ data: b.slice(0) }).promise;
+      const tc = await (await pdf.getPage(i + 1)).getTextContent();
+      return tc.items.map(it => it.str).join(' ').replace(/\s+/g, ' ').trim();
+    };
+
+    // --- 1. order + rotasi
+    const exp1 = await EDITOR.exportPdf(bytes, { order: [2, 0, 1], rotate: { 0: 90, 2: 180 } });
+    const o1 = await PDFDocument.load(new Uint8Array(await exp1.arrayBuffer()));
+    assert(o1.getPageCount() === 3, 'order/rotate: page count', o1.getPageCount());
+    const rots = o1.getPages().map(p => p.getRotation().angle);
+    assert(JSON.stringify(rots) === '[180,90,0]', 'order/rotate: per-page rotation', JSON.stringify(rots));
+    const t1 = await pageText(new Uint8Array(await exp1.arrayBuffer()), 0);
+    assert(t1.includes('PAGE 3'), 'order: first page is source page 3', t1.slice(0, 24));
+
+    // --- 2. anotasi: rect + text + path
+    const exp2 = await EDITOR.exportPdf(bytes, {
+      order: [0],
+      marks: [
+        { page: 0, type: 'rect', x: 40, y: 320, w: 200, h: 90 },
+        { page: 0, type: 'text', x: 40, y: 260, text: 'SIGNED HERE', size: 14 },
+        { page: 0, type: 'path', x: 0, y: 0, points: [[40, 40], [200, 60], [260, 40]], width: 3 },
+      ],
+    });
+    const b2 = new Uint8Array(await exp2.arrayBuffer());
+    const r2 = await EDITOR.renderPage(b2, 0, 1);
+    const highlight = countPixels(r2.canvas, (R, G, B) => R > 245 && G > 225 && B > 150 && B < 215);
+    const redLine = countPixels(r2.canvas, (R, G, B) => R > 150 && G < 90 && B < 90);
+    assert(highlight > 8000, 'mark rect painted', highlight + ' px');
+    assert(redLine > 200, 'mark path painted', redLine + ' px');
+    const t2 = await pageText(b2, 0);
+    assert(t2.includes('SIGNED HERE'), 'mark text extractable', t2.slice(0, 40));
+
+    // --- 3. gambar (tanda tangan) tertanam
+    const png = await (async () => {
+      const c = document.createElement('canvas'); c.width = 60; c.height = 30;
+      const x = c.getContext('2d'); x.fillStyle = '#1846d8'; x.fillRect(0, 0, 60, 30);
+      return new Blob([new Uint8Array(await (await fetch(c.toDataURL('image/png'))).arrayBuffer())], { type: 'image/png' });
+    })();
+    const exp3 = await EDITOR.exportPdf(bytes, { order: [0], images: { sig: png }, marks: [{ page: 0, type: 'image', x: 60, y: 120, w: 120, h: 60, asset: 'sig' }] });
+    const r3 = await EDITOR.renderPage(new Uint8Array(await exp3.arrayBuffer()), 0, 1);
+    const blue = countPixels(r3.canvas, (R, G, B) => B > 150 && R < 90 && G < 110);
+    assert(blue > 4000, 'mark image embedded', blue + ' px');
+
+    // --- 4. form + rebuild halaman: nilai dibakar ke halaman, field hilang
+    const fields = await EDITOR.formFields(bytes);
+    assert(fields.length === 1 && fields[0].name === 'full_name', 'form: field detected', JSON.stringify(fields.map(f => f.name)));
+    const exp4 = await EDITOR.exportPdf(bytes, { order: [2, 0, 1], form: { full_name: 'Cynthia' } });
+    const b4 = new Uint8Array(await exp4.arrayBuffer());
+    const r4 = await EDITOR.renderPage(b4, 1, 1);          // halaman sumber #0 ada di posisi 2
+    const inkInField = countPixels(r4.canvas, (R, G, B) => R < 210 && G < 210 && B < 210);
+    const withoutInk = await EDITOR.renderPage(bytes, 0, 1);
+    const inkBaseline = countPixels(withoutInk.canvas, (R, G, B) => R < 210 && G < 210 && B < 210);
+    assert(inkInField > inkBaseline + 300, 'form: value baked into page on rebuild', inkInField + ' vs ' + inkBaseline);
+    assert((await EDITOR.formFields(b4)).length === 0, 'form: fields dropped on rebuild', (await EDITOR.formFields(b4)).length);
+
+    // --- 5. tanpa rebuild: field tetap interaktif dan nilainya tersimpan
+    const exp5 = await EDITOR.exportPdf(bytes, { form: { full_name: 'Rina' } });
+    const b5 = new Uint8Array(await exp5.arrayBuffer());
+    const f5 = await EDITOR.formFields(b5);
+    assert(f5.length === 1 && f5[0].value === 'Rina', 'form: value kept as live field', JSON.stringify(f5[0] || null));
+
+    // --- 6. split
+    const sp = await EDITOR.splitRange(bytes, 2, 3);
+    const osp = await PDFDocument.load(new Uint8Array(await sp.arrayBuffer()));
+    const spText = await pageText(new Uint8Array(await sp.arrayBuffer()), 0);
+    assert(osp.getPageCount() === 2 && spText.includes('PAGE 2'), 'split: range 2-3', osp.getPageCount() + ' pages');
+
+    // --- 7. merge
+    const mg = await EDITOR.merge([new Blob([bytes], { type: 'application/pdf' }), new Blob([bytes], { type: 'application/pdf' })]);
+    const omg = await PDFDocument.load(new Uint8Array(await mg.arrayBuffer()));
+    assert(omg.getPageCount() === 6, 'merge: 3 + 3 pages', omg.getPageCount());
+
+    // --- 8. delete: order tanpa halaman tengah
+    const d8 = await EDITOR.exportPdf(bytes, { order: [0, 2] });
+    const o8 = await PDFDocument.load(new Uint8Array(await d8.arrayBuffer()));
+    assert(o8.getPageCount() === 2, 'delete: page dropped', o8.getPageCount());
+  } catch (e) {
+    log(false, 'unexpected error', e.message);
+  }
+  out.textContent = `${pass} passed, ${fail} failed\n\n` + rows.join('\n');
+})();
+</script>
+</body>
+</html>

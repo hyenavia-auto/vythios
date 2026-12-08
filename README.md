@@ -35,7 +35,20 @@ https://hyenavia-auto.github.io/vythios/
   offered: the x264/VP8 encoders in the single-thread wasm build exhaust the tab's memory.
 - CDNs are used only when needed: pdf.js (read PDF), lamejs (write MP3), ffmpeg core (video). Everything
   else works offline.
-- Not supported: PPTX, ZIP, OCR, HEIC, AVIF encoding, PDF merge/split, video re-encoding.
+- Not supported: PPTX, ZIP, OCR, HEIC, AVIF encoding, video re-encoding.
+
+## PDF editor (`editor.html`)
+
+A second page for working on a PDF before/without converting it: reorder, rotate, delete and merge pages,
+place text, highlight rectangles, freehand pen, stamp a signature image, fill AcroForm fields, and split a
+page range out to a new file. Everything is vector: placed text stays selectable and searchable.
+
+Same rules as the converter — no upload, no server. pdf.js renders the pages, pdf-lib does page ops and
+writes the result; both load from CDN on first use.
+
+Limits: one PDF at a time (merge appends whole files, no cross-file page drag), no redaction (black boxes
+cover, the text underneath stays in the file), no OCR, and page thumbnails are capped at 110 px wide on
+phones.
 
 ## Run locally
 
@@ -44,4 +57,5 @@ python -m http.server 8080     # http://localhost:8080
 ```
 
 `selftest.html` runs 48 assertions in the browser; open it and the tab title reports `PASS n` / `FAIL n`.
+`editortest.html` runs 14 more for the PDF editor core (page ops, marks, forms, split, merge).
 Video tests are opt-in because they download the ffmpeg core: `selftest.html?ffmpeg` (needs `_t/sample.mp4`).
