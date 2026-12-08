@@ -12,22 +12,7 @@ const Konversi = (() => {
   };
 
   // ---------- util ----------
-  const loadScript = (src, check) => new Promise((res, rej) => {
-    if (check()) return res();
-    const s = document.createElement('script');
-    let done = false;
-    const fail = (m) => { if (done) return; done = true; s.remove(); rej(new Error(m)); };
-    const timer = setTimeout(() => fail('CDN not responding (timeout) — needs internet'), 20000);
-    s.src = src;
-    s.onload = () => {
-      clearTimeout(timer);
-      if (done) return;
-      done = true;
-      check() ? res() : rej(new Error('library loaded but not ready'));
-    };
-    s.onerror = () => { clearTimeout(timer); fail('failed to load library from CDN (needs internet)'); };
-    document.head.append(s);
-  });
+  // loadScript: assets/cdn.js (satu loader untuk kedua halaman)
 
   const concat = (parts) => {
     const n = parts.reduce((a, p) => a + p.length, 0), out = new Uint8Array(n);

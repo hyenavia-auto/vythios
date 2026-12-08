@@ -6,7 +6,7 @@
 <meta name="description" content="Convert images, audio, video, PDF, Word, Excel, data and subtitles right in your browser. No upload, no server, no account.">
 <meta name="theme-color" content="#0b0d0e">
 <link rel="icon" href="assets/favicon.ico" sizes="any">
-<link rel="icon" type="image/png" href="assets/icon-192.png">
+<link rel="icon" type="image/png" href="assets/icon-32.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="assets/base.css">
@@ -277,6 +277,7 @@
   in-house DOCX/XLSX/PDF writers. PDF → Word extracts text only. PPTX/ZIP not supported yet.
 </footer>
 
+<script src="assets/cdn.js"></script>
 <script src="konversi.js"></script>
 <script>
 const rowsEl = document.getElementById('list'), drop = document.getElementById('drop'),
@@ -443,13 +444,13 @@ async function openPreview(it) {
   if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
   try {
     if ((blob.type || '').startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif', 'ico'].includes(ext)) {
-      previewUrl = URL.createObjectURL(blob);
+      previewUrl = url(blob);
       mbody.innerHTML = `<img src="${previewUrl}" alt="preview">`;
     } else if ((blob.type || '').startsWith('audio/')) {
-      previewUrl = URL.createObjectURL(blob);
+      previewUrl = url(blob);
       mbody.innerHTML = `<audio controls src="${previewUrl}"></audio>`;
     } else if (ext === 'pdf' || blob.type === 'application/pdf') {
-      previewUrl = URL.createObjectURL(blob);
+      previewUrl = url(blob);
       mbody.innerHTML = `<iframe src="${previewUrl}" title="preview pdf"></iframe>`;
     } else if (TEXTY.has(ext) || (blob.type || '').startsWith('text/')) {
       const txt = await blob.text();
