@@ -12,6 +12,7 @@
 <body>
 <h1>Vythios PDF editor · selftest</h1>
 <pre id="out">running…</pre>
+<script src="assets/zip.js"></script>
 <script src="assets/cdn.js"></script>
 <script src="editor.js"></script>
 <script>
@@ -170,6 +171,21 @@ function countPixels(canvas, test) {
     };
     const before12 = await darkIn(bytes), after12 = await darkIn(b12);
     assert(before12 > 40 && after12 === 0, 'replace: old glyphs covered by white box', before12 + ' -> ' + after12 + ' dark px');
+
+    // --- 13. kompres: raster JPEG, jumlah & ukuran halaman dipertahankan
+    const cp = await EDITOR.compressPdf(bytes, { dpi: 72, quality: 0.6 });
+    const ocp = await PDFDocument.load(cp);
+    assert(ocp.getPageCount() === 3, 'compress: page count kept', ocp.getPageCount());
+    const scp = ocp.getPage(0).getSize();
+    assert(Math.abs(scp.width - 400) < 2 && Math.abs(scp.height - 520) < 2, 'compress: page size kept', `${scp.width}x${scp.height}`);
+    const rcp = await EDITOR.renderPage(cp, 0, 1);
+    assert(countPixels(rcp.canvas, (R, G, B) => R < 120 && G < 120 && B < 120) > 200, 'compress: page still has ink', 'ok');
+
+    // --- 14. split beberapa range -> satu ZIP
+    const sr = await EDITOR.splitRanges(bytes, [[1, 1], [2, 3]]);
+    const zb = new Uint8Array(await sr.blob.arrayBuffer());
+    assert(zb[0] === 0x50 && zb[1] === 0x4b && zb[2] === 3 && zb[3] === 4, 'split ranges: zip magic', sr.names.join(' '));
+    assert(sr.names.join(',') === 'page-1.pdf,pages-2-3.pdf' && zb.length > 1000, 'split ranges: names + size', sr.names.join(','));
   } catch (e) {
     log(false, 'unexpected error', e.message);
   }

@@ -2,6 +2,7 @@
 <meta charset="utf-8">
 <title>selftest</title>
 <pre id="log"></pre>
+<script src="assets/zip.js"></script>
 <script src="assets/cdn.js"></script>
 <script src="konversi.js"></script>
 <script>
@@ -206,6 +207,14 @@ const png = (() => {                       // PNG merah 10x10 lewat canvas
       } catch (e) {
         ok('ffmpeg (butuh internet)', false, e.message);
       }
+    }
+
+    // 20. zip store dipakai "Download all" dan split multi-range
+    {
+      const z = Konversi.zipStore([{ name: 'a.txt', data: new TextEncoder().encode('hi') }]);
+      const head = String.fromCharCode(...z.slice(0, 4));
+      const tail = new TextDecoder().decode(z.slice(-64));
+      ok('zip: magic + entri', head.charCodeAt(0) === 0x50 && head.charCodeAt(1) === 0x4b && tail.includes('a.txt'), z.length + 'b');
     }
 
   } catch (e) {

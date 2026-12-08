@@ -277,6 +277,7 @@
   in-house DOCX/XLSX/PDF writers. PDF → Word extracts text only. PPTX/ZIP not supported yet.
 </footer>
 
+<script src="assets/zip.js"></script>
 <script src="assets/cdn.js"></script>
 <script src="konversi.js"></script>
 <script>
@@ -409,12 +410,32 @@ async function convertAll() {
 }
 
 go.onclick = convertAll;
-allBtn.onclick = () => items.filter(i => i.out).forEach((it, n) =>
-  setTimeout(() => {
-    const a = document.createElement('a');
+allBtn.onclick = async () => {
+  const outs = items.filter(i => i.out);
+  if (!outs.length) return;
+  if (outs.length === 1) {
+    const it = outs[0], a = document.createElement('a');
     a.href = url(it.out.blob); a.download = it.out.name;
     document.body.append(a); a.click(); a.remove();
-  }, n * 300));
+    return;
+  }
+  allBtn.disabled = true;
+  try {
+    const seen = new Map();
+    const entries = await Promise.all(outs.map(async it => {
+      let name = it.out.name;
+      if (seen.has(name)) {
+        const n = seen.get(name) + 1; seen.set(name, n);
+        name = name.replace(/(\.[^.]+)?$/, ` (${n})$1`);
+      } else seen.set(name, 1);
+      return { name, data: new Uint8Array(await it.out.blob.arrayBuffer()) };
+    }));
+    const a = document.createElement('a');
+    a.href = url(new Blob([Konversi.zipStore(entries)], { type: 'application/zip' }));
+    a.download = `vythios-${outs.length}-files.zip`;
+    document.body.append(a); a.click(); a.remove();
+  } finally { render(); }
+};
 clearBtn.onclick = () => { releaseAll(); items = []; render(); };
 quality.oninput = () => { qv.textContent = quality.value; };
 
@@ -465,5 +486,8 @@ async function openPreview(it) {
 }
 
 render();
+</script>
+<script>
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 </script>
 </html>

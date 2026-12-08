@@ -37,24 +37,8 @@ const Konversi = (() => {
     };
   })();
 
-  // ---------- zip (store, tanpa kompresi) ----------
-  function zipStore(entries) {
-    const locals = [], central = [];
-    let off = 0;
-    for (const e of entries) {
-      const name = enc.encode(e.name), data = e.data, crc = CRC(data);
-      const lh = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0), ...u16(0), ...u16(0), ...u16(0),
-        ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0)]);
-      locals.push(lh, name, data);
-      central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0), ...u16(0), ...u16(0), ...u16(0),
-        ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0), ...u16(0), ...u16(0),
-        ...u16(0), ...u32(0), ...u32(off)]), name);
-      off += lh.length + name.length + data.length;
-    }
-    const cd = concat(central);
-    return concat([...locals, cd, new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0),
-      ...u16(entries.length), ...u16(entries.length), ...u32(cd.length), ...u32(off), ...u16(0)])]);
-  }
+  // ---------- zip (store, tanpa kompresi) — implementasi di assets/zip.js ----------
+  const zipStore = entries => window.zipStore(entries);
 
   const inflateRaw = async (raw) => new Uint8Array(await
     new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());

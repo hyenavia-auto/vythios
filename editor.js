@@ -214,6 +214,43 @@ const EDITOR = (() => {
     return exportPdf(bytes, { order: Array.from({ length: b - a }, (_, i) => a + i) });
   }
 
+  // beberapa range sekaligus -> satu ZIP. ranges: [[from,to], ...] 1-based, inklusif.
+  async function splitRanges(bytes, ranges) {
+    const { PDFDocument } = await lib();
+    const src = await open(bytes);
+    const n = src.getPageCount();
+    const entries = [];
+    for (const [from, to] of ranges) {
+      const a = Math.max(1, Math.min(from | 0, n)), b = Math.max(a, Math.min(to | 0 || a, n));
+      const doc = await PDFDocument.create();
+      const pages = await doc.copyPages(src, Array.from({ length: b - a + 1 }, (_, i) => a - 1 + i));
+      pages.forEach(p => doc.addPage(p));
+      entries.push({ name: a === b ? `page-${a}.pdf` : `pages-${a}-${b}.pdf`, data: new Uint8Array(await doc.save()) });
+    }
+    return { blob: new Blob([window.zipStore(entries)], { type: 'application/zip' }), names: entries.map(e => e.name) };
+  }
+
+  // kompres: tiap halaman dirender jadi JPEG. Hasilnya raster — teks tidak lagi bisa di-select.
+  async function compressPdf(bytes, { dpi = 120, quality = 0.72 } = {}) {
+    const { PDFDocument } = await lib();
+    const pj = await pdfjs();
+    const pdf = await pj.getDocument({ data: bytes.slice(0) }).promise;
+    const out = await PDFDocument.create();
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const viewport = page.getViewport({ scale: dpi / 72 });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+      const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', quality));
+      const img = await out.embedJpg(new Uint8Array(await blob.arrayBuffer()));
+      const p = out.addPage([viewport.width, viewport.height]);
+      p.drawImage(img, { x: 0, y: 0, width: viewport.width, height: viewport.height });
+    }
+    return new Uint8Array(await out.save());
+  }
+
   async function merge(blobs) {
     const { PDFDocument } = await lib();
     const out = await PDFDocument.create();
@@ -249,5 +286,5 @@ const EDITOR = (() => {
     return { pages: pdf.numPages, text: pages.map((t, i) => `--- page ${i + 1} ---\n${t}`).join('\n\n') };
   }
 
-  return { loadScript, lib, pdfjs, open, pageMeta, renderPage, formFields, fillForm, exportPdf, splitRange, merge, embedImage, extractText, textItems };
+  return { loadScript, lib, pdfjs, open, pageMeta, renderPage, formFields, fillForm, exportPdf, splitRange, splitRanges, compressPdf, merge, embedImage, extractText, textItems };
 })();
