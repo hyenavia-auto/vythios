@@ -621,7 +621,8 @@ async function loadFormFields() {
         input.checked = f.value === 'on';
       } else if (f.options && f.options.length) {
         input = document.createElement('select');
-        input.innerHTML = '<option value=""></option>' + f.options.map(o => `<option${o === f.value ? ' selected' : ''}>${o}</option>`).join('');
+        input.append(new Option('', ''));
+        for (const o of f.options) input.append(new Option(o, o, false, o === f.value));
       } else {
         input = document.createElement('input');
         input.type = 'text';

@@ -30,13 +30,15 @@ https://hyenavia-auto.github.io/vythios/
 - **DOCX → HTML/TXT**: paragraphs and text only, no images/tables/styles.
 - **Markdown → HTML**: subset (headings, bold/italic, inline code, code block, lists, quotes, links, hr).
 - **MP3**: CBR 128 kbps, no ID3 tags; output follows the AudioContext sample rate (usually 48 kHz).
-- **Video → GIF/MP3** uses ffmpeg.wasm: the ~32 MB core downloads once on first use, then stays cached.
-  Slow on a 2-core machine (~1.5 min for a 5 s clip). Re-encoding video (→ MP4/WebM) is deliberately not
-  offered: the x264/VP8 encoders in the single-thread wasm build exhaust the tab's memory.
-- CDNs are used only when needed: pdf.js (read PDF), lamejs (write MP3), ffmpeg core (video). Everything
-  else works offline. A service worker (`sw.js`) precaches the shell and every CDN script after first use,
-  so the whole app — including the PDF editor — reopens with the network off. The 30 MB ffmpeg core is
-  deliberately left out of the cache.
+- **Video → GIF/MP3** uses ffmpeg.wasm: the ~30 MB core downloads on first use (each time, it is not cached)
+  and must match a pinned SHA-256. Slow on a 2-core machine (~1.5 min for a 5 s clip). Re-encoding video
+  (→ MP4/WebM) is deliberately not offered: the x264/VP8 encoders in the single-thread wasm build exhaust
+  the tab's memory.
+- Third-party code: pdf.js, pdf-lib and lamejs are pinned and served from `assets/vendor/` (same origin, no
+  CDN in the trust path). The only remaining CDN download is the 30 MB ffmpeg core for video; its bytes are
+  checked against a pinned SHA-256 before they are executed, and it is deliberately left out of the service
+  worker cache. Everything else works offline: `sw.js` precaches the shell, and the vendored libraries are
+  cached on first use, so the whole app — including the PDF editor — reopens with the network off.
 - **Download all** bundles the finished files into a single `.zip` (store, no compression) instead of
   triggering one download prompt per file.
 - Not supported: PPTX, ZIP input, OCR, HEIC, AVIF encoding, video re-encoding.
@@ -55,7 +57,7 @@ Also: drop several PDFs at once to append them to the working document, and pres
 `←`/`→` to change page, `Del` to drop the current page, `Ctrl+Z` to undo the last annotation.
 
 Same rules as the converter — no upload, no server. pdf.js renders the pages, pdf-lib does page ops and
-writes the result; both load from CDN on first use.
+writes the result; both are served from `assets/vendor/` and load on first use.
 
 Limits: one PDF at a time (merge appends whole files, no cross-file page drag), no redaction (black boxes
 cover, the text underneath stays in the file — same for `Replace`: the original line is hidden, not deleted),

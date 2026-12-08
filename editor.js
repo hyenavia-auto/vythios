@@ -1,10 +1,12 @@
-/* Vythios PDF editor core — pdf-lib dari CDN, semua jalan di browser.
+/* Vythios PDF editor core — pdf-lib lokal, semua jalan di browser.
    Model: dokumen sumber tetap utuh; "pages" adalah urutan tampilan + anotasi.
    Ekspor = rebuild dari sumber (copyPages) -> rotate -> gambar anotasi -> save. */
 const EDITOR = (() => {
+  // Library di-host sendiri (assets/vendor): tidak ada kode pihak ketiga yang
+  // dieksekusi di origin ini, jadi tidak ada yang bisa disisipi lewat CDN.
   const CDN = {
-    lib: 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js',
-    pdf: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/',
+    lib: 'assets/vendor/pdf-lib.min.js',
+    pdf: 'assets/vendor/',
   };
 
   // ---------- pemuat skrip: assets/cdn.js (dipakai juga oleh konversi.js) ----------

@@ -1,14 +1,21 @@
-/* Core konversi file. Client-side. Nol dependency npm; pdf.js & lamejs dari CDN hanya saat dipakai. */
+/* Core konversi file. Client-side. Nol dependency npm; pdf.js & lamejs di-host
+   sendiri (assets/vendor), hanya dimuat saat fiturnya dipakai. */
 const Konversi = (() => {
   const IMG = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
   const enc = new TextEncoder(), dec = new TextDecoder();
   const CDN = {
-    pdf: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/',
-    mp3: 'https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js',
+    pdf: 'assets/vendor/',
+    mp3: 'assets/vendor/lame.min.js',
     // Wrapper UMD di-host sendiri: worker-nya dibuat dari path relatif script,
     // kalau script dari CDN maka worker cross-origin dan Chrome menolaknya.
     ffmpeg: 'assets/vendor/ffmpeg.js',
+    // Core 30 MB masih dari CDN (tidak masuk cache service worker), tapi byte-nya
+    // dipin: salah satu hash tidak cocok -> dibatalkan, tidak dieksekusi.
     core: 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd/',
+    coreSha: {
+      js: 'a34873964b0f62aec516bac75e3aa9086ec3535d4d07f0269aa94ea748b6cb71',
+      wasm: '2390efa7fb66e7e42dbae15427571a5ffc96b829480904c30f471f0a78967f61',
+    },
   };
 
   // ---------- util ----------
@@ -207,10 +214,19 @@ const Konversi = (() => {
   const loadFfmpeg = () => ffReady || (ffReady = loadScript(CDN.ffmpeg, () => !!(window.FFmpegWASM && window.FFmpegWASM.FFmpeg))
     .then(async () => {
       const ff = new window.FFmpegWASM.FFmpeg();
-      const toUrl = async (u, type) => URL.createObjectURL(new Blob([await (await fetch(u)).arrayBuffer()], { type }));
+      const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+      // Pin byte core: salah satu hash beda -> error, file tidak pernah dieksekusi.
+      const toUrl = async (u, type, sha) => {
+        const buf = await (await fetch(u)).arrayBuffer();
+        if (window.crypto && crypto.subtle) {
+          const got = hex(await crypto.subtle.digest('SHA-256', buf));
+          if (got !== sha) throw new Error('ffmpeg core failed its integrity check (CDN file changed)');
+        }
+        return URL.createObjectURL(new Blob([buf], { type }));
+      };
       await ff.load({
-        coreURL: await toUrl(CDN.core + 'ffmpeg-core.js', 'text/javascript'),
-        wasmURL: await toUrl(CDN.core + 'ffmpeg-core.wasm', 'application/wasm'),
+        coreURL: await toUrl(CDN.core + 'ffmpeg-core.js', 'text/javascript', CDN.coreSha.js),
+        wasmURL: await toUrl(CDN.core + 'ffmpeg-core.wasm', 'application/wasm', CDN.coreSha.wasm),
       });
       return ff;
     })

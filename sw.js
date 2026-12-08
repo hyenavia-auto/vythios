@@ -1,6 +1,7 @@
 /* Service worker: shell cache-first, halaman network-first (biar update tidak tertahan).
-   Yang sengaja TIDAK di-cache: core ffmpeg.wasm (~30 MB) dari CDN. */
-const V = 'vy1';
+   Yang sengaja TIDAK di-cache: core ffmpeg.wasm (~30 MB) dari CDN — byte-nya diverifikasi
+   hash di konversi.js, jadi tidak perlu salinan lokal. */
+const V = 'vy2';
 const SHELL = ['./', 'index.html', 'editor.html', 'konversi.js', 'editor.js', 'assets/base.css',
   'assets/cdn.js', 'assets/zip.js', 'assets/logo-80.png', 'assets/icon-32.png', 'manifest.json'];
 
