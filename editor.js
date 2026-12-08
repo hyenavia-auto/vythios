@@ -145,14 +145,17 @@ const EDITOR = (() => {
   }
 
   // ---------- ekspor ----------
-  // opts: { order: [srcIndex...], rotate: {srcIndex: deg}, marks: [...], images: {id: blob}, form: {name: value} }
+  // opts: { order: [srcIndex | -1 = blank], blanks: {outIndex: [w,h]}, rotate: {outIndex: deg},
+  //         marks: [{page: outIndex, ...}], images: {id: blob}, form: {name: value},
+  //         numbers: bool, watermark: string }
   async function exportPdf(sourceBytes, opts = {}) {
-    const { PDFDocument, degrees } = await lib();
+    const { PDFDocument, degrees, StandardFonts, rgb } = await lib();
     const src = await open(sourceBytes);
-    const all = src.getPages().map((_, i) => i);
-    const order = opts.order && opts.order.length ? opts.order : all;
+    const n = src.getPageCount();
+    const order = opts.order && opts.order.length ? opts.order : [...Array(n).keys()];
     const rotate = opts.rotate || {};
-    const rebuild = order.length !== all.length || order.some((s, i) => s !== i) || Object.values(rotate).some(Boolean);
+    const blanks = opts.blanks || {};
+    const rebuild = order.length !== n || order.some((s, i) => s !== i) || Object.values(rotate).some(Boolean);
 
     const values = opts.form || {};
     if (Object.keys(values).length) await fillForm(src, values);
@@ -162,17 +165,53 @@ const EDITOR = (() => {
     let out = src;
     if (rebuild) {
       out = await PDFDocument.create();
-      const copied = await out.copyPages(src, order);
-      copied.forEach((p, i) => {
-        out.addPage(p);
-        const deg = rotate[order[i]] || 0;
+      for (let i = 0; i < order.length; i++) {
+        let p;
+        if (order[i] < 0) p = out.addPage(blanks[i] || [595.28, 841.89]);
+        else { [p] = await out.copyPages(src, [order[i]]); out.addPage(p); }
+        const deg = rotate[i] || 0;
         if (deg) p.setRotation(degrees((p.getRotation().angle + deg) % 360));
-      });
+      }
     }
 
     const assets = {};
     for (const [id, img] of Object.entries(opts.images || {})) assets[id] = await embedImage(out, img);
     await drawMarks(out, opts.marks || [], assets);
+
+    const pages = out.getPages();
+    if (opts.watermark) {
+      const font = await out.embedFont(StandardFonts.HelveticaBold);
+      const text = String(opts.watermark);
+      // miring 45° seperti terlihat di layar: sudut ditambah rotasi halaman, origin digeser
+      // setengah proyeksi teks supaya tetap di tengah
+      for (const page of pages) {
+        const { width: w, height: h } = page.getSize();
+        const rot = ((page.getRotation().angle % 360) + 360) % 360;
+        const size = Math.max(16, Math.min(96, (w * 0.8) / font.widthOfTextAtSize(text, 1)));
+        const tw = font.widthOfTextAtSize(text, size);
+        const a = 45 + rot, rad = a * Math.PI / 180;
+        page.drawText(text, {
+          x: w / 2 - (tw * Math.cos(rad)) / 2, y: h / 2 - (tw * Math.sin(rad)) / 2,
+          size, font, opacity: 0.16, color: rgb(0.42, 0.45, 0.5), rotate: degrees(a),
+        });
+      }
+    }
+    if (opts.numbers) {
+      const font = await out.embedFont(StandardFonts.Helvetica);
+      const total = pages.length, size = 10, m = 24;
+      pages.forEach((page, i) => {
+        const { width: w, height: h } = page.getSize();
+        const rot = ((page.getRotation().angle % 360) + 360) % 360;
+        const label = `${i + 1} / ${total}`;
+        const tw = font.widthOfTextAtSize(label, size);
+        let x, y, deg;
+        if (rot === 90) { x = w - m; y = h / 2 - tw / 2; deg = 90; }
+        else if (rot === 180) { x = w / 2 + tw / 2; y = h - m - size; deg = 180; }
+        else if (rot === 270) { x = m; y = h / 2 + tw / 2; deg = 270; }
+        else { x = w / 2 - tw / 2; y = m; deg = 0; }
+        page.drawText(label, { x, y, size, font, color: rgb(0.33, 0.33, 0.36), rotate: degrees(deg) });
+      });
+    }
 
     return new Blob([await out.save()], { type: 'application/pdf' });
   }
@@ -196,5 +235,17 @@ const EDITOR = (() => {
     return new Blob([await out.save()], { type: 'application/pdf' });
   }
 
-  return { loadScript, lib, pdfjs, open, pageMeta, renderPage, formFields, fillForm, exportPdf, splitRange, merge, embedImage };
+  // ---------- teks ----------
+  async function extractText(bytes) {
+    const pj = await pdfjs();
+    const pdf = await pj.getDocument({ data: bytes.slice(0) }).promise;
+    const pages = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const tc = await (await pdf.getPage(i)).getTextContent();
+      pages.push(tc.items.map(it => it.str + (it.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+/g, ' ').trim());
+    }
+    return { pages: pdf.numPages, text: pages.map((t, i) => `--- page ${i + 1} ---\n${t}`).join('\n\n') };
+  }
+
+  return { loadScript, lib, pdfjs, open, pageMeta, renderPage, formFields, fillForm, exportPdf, splitRange, merge, embedImage, extractText };
 })();

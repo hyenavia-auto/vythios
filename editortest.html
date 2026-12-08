@@ -66,7 +66,7 @@ function countPixels(canvas, test) {
     const o1 = await PDFDocument.load(new Uint8Array(await exp1.arrayBuffer()));
     assert(o1.getPageCount() === 3, 'order/rotate: page count', o1.getPageCount());
     const rots = o1.getPages().map(p => p.getRotation().angle);
-    assert(JSON.stringify(rots) === '[180,90,0]', 'order/rotate: per-page rotation', JSON.stringify(rots));
+    assert(JSON.stringify(rots) === '[90,0,180]', 'order/rotate: per-page rotation (keyed by output page)', JSON.stringify(rots));
     const t1 = await pageText(new Uint8Array(await exp1.arrayBuffer()), 0);
     assert(t1.includes('PAGE 3'), 'order: first page is source page 3', t1.slice(0, 24));
 
@@ -132,6 +132,27 @@ function countPixels(canvas, test) {
     const d8 = await EDITOR.exportPdf(bytes, { order: [0, 2] });
     const o8 = await PDFDocument.load(new Uint8Array(await d8.arrayBuffer()));
     assert(o8.getPageCount() === 2, 'delete: page dropped', o8.getPageCount());
+
+    // --- 9. halaman kosong disisipkan di tengah
+    const d9 = await EDITOR.exportPdf(bytes, { order: [0, -1, 1, 2], blanks: { 1: [200, 300] } });
+    const b9 = new Uint8Array(await d9.arrayBuffer());
+    const o9 = await PDFDocument.load(b9);
+    const t9 = await pageText(b9, 1);
+    assert(o9.getPageCount() === 4 && t9 === '', 'blank: inserted page is empty', o9.getPageCount() + ' pages, text "' + t9 + '"');
+    const s9 = o9.getPage(1).getSize();
+    assert(s9.width === 200 && s9.height === 300, 'blank: keeps requested size', s9.width + 'x' + s9.height);
+
+    // --- 10. nomor halaman + watermark, tetap benar di halaman yang diputar
+    const d10 = await EDITOR.exportPdf(bytes, { order: [0, 1, 2], rotate: { 0: 90 }, numbers: true, watermark: 'MARK' });
+    const b10 = new Uint8Array(await d10.arrayBuffer());
+    const t10 = await pageText(b10, 0);
+    assert(/1 \/ 3/.test(t10) && t10.includes('MARK'), 'numbers + watermark drawn on rotated page', t10.slice(0, 60));
+    const o10 = await PDFDocument.load(b10);
+    assert(o10.getPage(0).getRotation().angle === 90, 'rotate: 90° applied on rebuild', o10.getPage(0).getRotation().angle);
+
+    // --- 11. ekstrak teks semua halaman
+    const tx = await EDITOR.extractText(bytes);
+    assert(tx.pages === 3 && tx.text.includes('PAGE 3'), 'text: extracted from every page', tx.text.length + ' chars');
   } catch (e) {
     log(false, 'unexpected error', e.message);
   }

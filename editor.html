@@ -9,6 +9,7 @@
 <link rel="manifest" href="manifest.json">
 <style>
   :root {
+    color-scheme: dark;
     --bg: #0b0d0e; --panel: #14181a; --line: #262d30; --ink: #e9eef1; --dim: #8d979d;
     --accent: #f5c451; --ok: #6ee7a8; --bad: #ff7b72; --violet: #b388ff;
     --mono: ui-monospace, Consolas, monospace;
@@ -93,6 +94,9 @@
   .pg .ops { display: flex; gap: 2px; padding: 4px; background: rgba(0,0,0,.35); }
   .pg .ops button { padding: 0; min-height: 24px; flex: 1; font-size: 13px; line-height: 1; border-radius: 5px; background: transparent; border-color: transparent; color: #b3bdc3; }
   .pg .ops button:hover { color: var(--ink); background: #1b2124; }
+  .pg .ph { display: block; width: 100%; background: #fff; }
+  .chk { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #b3bdc3; padding: 0 4px; cursor: pointer; }
+  .chk input { accent-color: var(--accent); width: 15px; height: 15px; }
 
   #stage { position: relative; background: var(--glass-2); border: 1px solid var(--glass-brd); border-radius: 12px;
     padding: 12px; backdrop-filter: var(--blur); box-shadow: var(--glass-hi); display: grid; place-items: center; min-height: 340px; overflow: auto; }
@@ -169,6 +173,18 @@
   <button id="expo" class="primary" disabled>Export PDF</button>
 </div>
 
+<div class="bar tools">
+  <button id="addBlank" disabled title="Insert a blank page after the selected page">+ Blank</button>
+  <button id="dupBtn" disabled title="Duplicate the selected page">Duplicate</button>
+  <button id="rotAll" disabled title="Rotate every page 90°">Rotate all</button>
+  <div class="sep"></div>
+  <label class="chk" title="Stamp 1 / N at the bottom of every page on export"><input id="numbers" type="checkbox"> Page numbers</label>
+  <button id="wmBtn" disabled title="Diagonal watermark on every page (export)">Watermark</button>
+  <div class="sep"></div>
+  <button id="txtBtn" disabled title="Download all extractable text as a .txt file">Text .txt</button>
+  <button id="pngBtn" disabled title="Download the selected page as PNG (annotations not included)">PNG page</button>
+</div>
+
 <main>
   <div id="pages" aria-label="Page list"></div>
   <div id="stage" class="note">Load a PDF to start.</div>
@@ -200,7 +216,11 @@ const empty = document.getElementById('empty'), pick = document.getElementById('
       imgPick = document.getElementById('imgPick'), tValue = document.getElementById('tValue'),
       tSize = document.getElementById('tSize'), addPdf = document.getElementById('addPdf'),
       addPick = document.getElementById('addPick'), splitBtn = document.getElementById('splitBtn'),
-      toEl = document.getElementById('to'), fromEl = document.getElementById('from');
+      toEl = document.getElementById('to'), fromEl = document.getElementById('from'),
+      addBlank = document.getElementById('addBlank'), dupBtn = document.getElementById('dupBtn'),
+      rotAll = document.getElementById('rotAll'), numbersEl = document.getElementById('numbers'),
+      wmBtn = document.getElementById('wmBtn'), txtBtn = document.getElementById('txtBtn'),
+      pngBtn = document.getElementById('pngBtn');
 
 let sourceBytes = null;      // Uint8Array PDF asli
 let pages = [];              // { src, rot, marks: [] }
@@ -212,8 +232,16 @@ let assets = {};             // id -> Blob gambar
 let assetId = null;
 let pendingImg = null;       // Blob tanda tangan yang menunggu klik
 let formValues = {};
+let watermark = '';          // teks watermark global, dipakai saat ekspor
 
 const note = (msg, err) => { statusEl.textContent = msg || ''; statusEl.className = err ? 'err' : ''; };
+const save = (blob, name) => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+};
 const activeMarks = () => pages[sel] ? pages[sel].marks : [];
 
 /* ---------- muat file ---------- */
@@ -230,13 +258,15 @@ async function load(file) {
     sourceBytes = new Uint8Array(await file.arrayBuffer());
     const doc = await EDITOR.open(sourceBytes);
     const meta = EDITOR.pageMeta(doc);
-    pages = meta.map(m => ({ src: m.i, rot: 0, marks: [] }));
+    pages = meta.map(m => ({ src: m.i, rot: 0, marks: [], w: m.width, h: m.height }));
     sel = 0; formValues = {}; assets = {};
     empty.style.display = 'none';
     formEl.classList.remove('open'); formEl.classList.add('open');
     await buildThumbs();
     await renderSel();
     expo.disabled = false; formBtn.disabled = false; addPdf.disabled = false; splitBtn.disabled = false;
+    addBlank.disabled = false; dupBtn.disabled = false; rotAll.disabled = false;
+    wmBtn.disabled = false; txtBtn.disabled = false; pngBtn.disabled = false;
     toEl.max = fromEl.max = pages.length; toEl.value = 1; fromEl.value = pages.length;
     note(`${pages.length} page${pages.length > 1 ? 's' : ''} loaded · ${file.name}`);
     loadFormFields();
@@ -250,19 +280,29 @@ async function buildThumbs() {
     const cell = document.createElement('div');
     cell.className = 'pg' + (i === sel ? ' sel' : '');
     cell.dataset.i = i;
-    const img = document.createElement('img');
-    img.alt = `Page ${i + 1}`;
-    img.loading = 'lazy';
-    cell.append(img);
+    if (pages[i].blank) {
+      const ph = document.createElement('div');
+      ph.className = 'ph';
+      ph.style.aspectRatio = `${pages[i].w} / ${pages[i].h}`;
+      ph.setAttribute('role', 'img');
+      ph.setAttribute('aria-label', `Blank page ${i + 1}`);
+      cell.append(ph);
+    } else {
+      const img = document.createElement('img');
+      img.alt = `Page ${i + 1}`;
+      img.loading = 'lazy';
+      cell.append(img);
+      EDITOR.renderPage(sourceBytes, pages[i].src, 0.24).then(({ canvas }) => { img.src = canvas.toDataURL('image/png'); });
+    }
     const ops = document.createElement('div');
     ops.className = 'ops';
     ops.innerHTML = `<button data-op="up" title="Move up">↑</button>
       <button data-op="down" title="Move down">↓</button>
       <button data-op="rot" title="Rotate 90°">↻</button>
+      <button data-op="dup" title="Duplicate page">⧉</button>
       <button data-op="del" title="Delete page">✕</button>`;
     cell.append(ops);
     pagesEl.append(cell);
-    EDITOR.renderPage(sourceBytes, pages[i].src, 0.24).then(({ canvas }) => { img.src = canvas.toDataURL('image/png'); });
   }
 }
 
@@ -277,6 +317,7 @@ pagesEl.addEventListener('click', async e => {
     if (op === 'up' && i > 0) [pages[i - 1], pages[i]] = [pages[i], pages[i - 1]];
     else if (op === 'down' && i < pages.length - 1) [pages[i + 1], pages[i]] = [pages[i], pages[i + 1]];
     else if (op === 'rot') pages[i].rot = (pages[i].rot + 90) % 360;
+    else if (op === 'dup') pages.splice(i + 1, 0, { ...pages[i], marks: pages[i].marks.map(m => ({ ...m })) });
     else if (op === 'del') {
       if (pages.length === 1) return note('Cannot delete the only page', true);
       pages.splice(i, 1);
@@ -292,13 +333,14 @@ pagesEl.addEventListener('click', async e => {
 });
 
 /* ---------- render halaman aktif ---------- */
-async function renderSel() {
-  if (!pages.length) return;
-  const maxW = Math.min(920, stage.clientWidth - 30);
-  const meta = (await EDITOR.open(sourceBytes)); // ukuran halaman untuk skala
-  const { width } = meta.getPages()[pages[sel].src].getSize();
-  const scale = Math.max(0.4, Math.min(2, maxW / width));
-  const { canvas, viewport: vp } = await EDITOR.renderPage(sourceBytes, pages[sel].src, scale);
+// viewport buatan untuk halaman kosong: API yang dipakai anotasi sama dengan viewport pdf.js
+const blankViewport = (w, h, scale) => ({
+  width: w * scale, height: h * scale,
+  convertToPdfPoint: (x, y) => [x / scale, h - y / scale],
+  convertToViewportPoint: (x, y) => [x * scale, (h - y) * scale],
+});
+
+function mount(canvas, vp) {
   viewport = vp;
   stage.classList.remove('note');
   stage.innerHTML = '<div id="wrap"></div>';
@@ -309,9 +351,30 @@ async function renderSel() {
   ink.width = canvas.width; ink.height = canvas.height;
   ink.style.width = canvas.style.width = vp.width + 'px';
   ink.style.height = canvas.style.height = vp.height + 'px';
+  ink.style.cursor = tool === 'select' ? 'default' : 'crosshair';
   wrap.append(canvas, ink);
   drawInk();
-  note(`Page ${sel + 1} of ${pages.length}`);
+}
+
+async function renderSel() {
+  if (!pages.length) return;
+  const p = pages[sel];
+  const maxW = Math.min(920, stage.clientWidth - 30);
+  if (p.blank) {
+    const scale = Math.max(0.4, Math.min(2, maxW / p.w));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(p.w * scale); canvas.height = Math.round(p.h * scale);
+    const c = canvas.getContext('2d');
+    c.fillStyle = '#fff'; c.fillRect(0, 0, canvas.width, canvas.height);
+    mount(canvas, blankViewport(p.w, p.h, scale));
+  } else {
+    const meta = (await EDITOR.open(sourceBytes)); // ukuran halaman untuk skala
+    const { width } = meta.getPages()[p.src].getSize();
+    const scale = Math.max(0.4, Math.min(2, maxW / width));
+    const { canvas, viewport: vp } = await EDITOR.renderPage(sourceBytes, p.src, scale);
+    mount(canvas, vp);
+  }
+  note(`Page ${sel + 1} of ${pages.length}${p.blank ? ' · blank' : ''}`);
 }
 
 /* rotasi visual: pdf.js sudah menghormati rotasi dokumen, rotasi editor diterapkan saat ekspor */
@@ -491,25 +554,98 @@ expo.onclick = async () => {
   try {
     const marks = pages.flatMap((p, i) => p.marks.map(m => ({ ...m, page: i })));
     const rotate = {};
-    pages.forEach(p => { if (p.rot) rotate[p.src] = p.rot; });
-    const rebuild = pages.some((p, i) => p.src !== i || p.rot);
+    pages.forEach((p, i) => { if (p.rot) rotate[i] = p.rot; });   // kunci = indeks halaman keluaran
+    const blanks = {};
+    pages.forEach((p, i) => { if (p.blank) blanks[i] = [p.w, p.h]; });
+    const rebuild = pages.some((p, i) => p.blank || p.src !== i || p.rot);
     const blob = await EDITOR.exportPdf(sourceBytes, {
-      order: pages.map(p => p.src),
+      order: pages.map(p => p.blank ? -1 : p.src),
+      blanks,
       rotate,
       marks,
       images: assets,
       form: formValues,
+      numbers: numbersEl.checked,
+      watermark,
     });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'edited.pdf';
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    save(blob, 'edited.pdf');
+    const extras = [numbersEl.checked && 'numbered', watermark && 'watermarked'].filter(Boolean).join(', ');
     note(`Exported ${(blob.size / 1024).toFixed(0)} KB · ${pages.length} pages` +
+      (extras ? ' · ' + extras : '') +
       (rebuild ? ' · form fields baked into the page (order or rotation changed)' : ''));
   } catch (e) {
     note('Export failed: ' + e.message, true);
   } finally { expo.disabled = false; }
+};
+
+/* ---------- alat halaman tambahan ---------- */
+addBlank.onclick = async () => {
+  if (!pages.length) return;
+  const p = pages[sel];
+  const w = p.w || 595.28, h = p.h || 841.89;
+  pages.splice(sel + 1, 0, { blank: true, rot: 0, marks: [], w, h });
+  sel = Math.min(sel + 1, pages.length - 1);
+  await buildThumbs(); await renderSel();
+  note('Blank page added · export to apply');
+};
+
+dupBtn.onclick = async () => {
+  if (!pages.length) return;
+  pages.splice(sel + 1, 0, { ...pages[sel], marks: pages[sel].marks.map(m => ({ ...m })) });
+  sel = Math.min(sel + 1, pages.length - 1);
+  await buildThumbs(); await renderSel();
+  note('Page duplicated · export to apply');
+};
+
+rotAll.onclick = async () => {
+  if (!pages.length) return;
+  pages.forEach(p => { p.rot = (p.rot + 90) % 360; });
+  await buildThumbs(); await renderSel();
+  note('All pages rotated 90° · export to apply');
+};
+
+wmBtn.onclick = () => {
+  const v = prompt('Watermark text (leave empty to remove):', watermark);
+  if (v === null) return;
+  watermark = v.trim();
+  wmBtn.classList.toggle('on', !!watermark);
+  note(watermark ? `Watermark "${watermark}" · applied on export` : 'Watermark removed');
+};
+
+txtBtn.onclick = async () => {
+  if (!pages.length) return;
+  txtBtn.disabled = true;
+  note('Extracting text…');
+  try {
+    const r = await EDITOR.extractText(sourceBytes);
+    save(new Blob([r.text], { type: 'text/plain' }), 'text.txt');
+    note(`Extracted ${r.text.length.toLocaleString()} characters from ${r.pages} pages`);
+  } catch (e) {
+    note('Text extraction failed: ' + e.message, true);
+  } finally { txtBtn.disabled = false; }
+};
+
+pngBtn.onclick = async () => {
+  if (!pages.length) return;
+  const p = pages[sel];
+  pngBtn.disabled = true;
+  note('Rendering PNG…');
+  try {
+    let canvas;
+    if (p.blank) {
+      canvas = document.createElement('canvas');
+      canvas.width = Math.round(p.w * 2); canvas.height = Math.round(p.h * 2);
+      const c = canvas.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, canvas.width, canvas.height);
+    } else {
+      ({ canvas } = await EDITOR.renderPage(sourceBytes, p.src, 2));
+    }
+    canvas.toBlob(b => {
+      save(b, `page-${sel + 1}.png`);
+      note(`Page ${sel + 1} → PNG (${canvas.width}×${canvas.height})`);
+    }, 'image/png');
+  } catch (e) {
+    note('PNG failed: ' + e.message, true);
+  } finally { pngBtn.disabled = false; }
 };
 
 /* ---------- merge & split ---------- */
@@ -524,7 +660,7 @@ addPick.onchange = async e => {
     sourceBytes = new Uint8Array(await blob.arrayBuffer());
     const doc = await EDITOR.open(sourceBytes);
     const before = pages.length;
-    pages = EDITOR.pageMeta(doc).map(m => ({ src: m.i, rot: 0, marks: [] }));
+    pages = EDITOR.pageMeta(doc).map(m => ({ src: m.i, rot: 0, marks: [], w: m.width, h: m.height }));
     sel = Math.min(sel, pages.length - 1);
     assets = {}; pendingImg = null;
     await buildThumbs(); await renderSel(); await loadFormFields();
