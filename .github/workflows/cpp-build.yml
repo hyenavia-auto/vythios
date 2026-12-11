@@ -1,0 +1,38 @@
+name: cpp-build
+
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        description: base64-encoded C++ source
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-gcc
+      - name: Decode source
+        shell: bash
+        env:
+          CODE: ${{ inputs.code }}
+        run: printf '%s' "$CODE" | base64 -d > main.cpp
+      - name: Compile
+        shell: msys2 {0}
+        run: g++ -std=c++17 -O2 -static -s -o app.exe main.cpp
+      - name: Show result
+        shell: bash
+        run: ls -l app.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpp-exe
+          path: app.exe
+          if-no-files-found: error
+          retention-days: 1
