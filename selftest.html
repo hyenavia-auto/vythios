@@ -217,6 +217,17 @@ const png = (() => {                       // PNG merah 10x10 lewat canvas
       ok('zip: magic + entri', head.charCodeAt(0) === 0x50 && head.charCodeAt(1) === 0x4b && tail.includes('a.txt'), z.length + 'b');
     }
 
+    // 14b. compress gambar: format tetap, kualitas + max px
+    {
+      const cIn = new File([await png], 'big.png', { type: 'image/png' });
+      const cOut = await Konversi.convert(cIn, 'compress', 0.8, undefined, { maxSide: 5 });
+      const cb = await createImageBitmap(cOut.blob);
+      ok('compress png max px', cOut.name === 'big.png' && cOut.blob.type === 'image/png' && cb.width === 5 && cb.height === 5, `${cOut.name} ${cb.width}x${cb.height}`);
+      const jIn = new File([await png], 'pic.jpg', { type: 'image/jpeg' });
+      const jOut = await Konversi.convert(jIn, 'compress', 0.7);
+      ok('compress jpg format tetap', jOut.name === 'pic.jpg' && jOut.blob.type === 'image/jpeg' && jOut.blob.size > 0, `${jOut.name} ${jOut.blob.type} ${jOut.blob.size}b`);
+    }
+
     // 15. regresi XSS: label opsi AcroForm tidak boleh dibangun lewat innerHTML
     {
       const ed = await (await fetch('editor.html')).text();

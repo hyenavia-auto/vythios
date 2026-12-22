@@ -90,6 +90,28 @@ const Konversi = (() => {
   const toBlob = (c, mime, quality) => new Promise((res, rej) =>
     c.toBlob(b => b ? res(b) : rej(new Error('image encoding failed')), mime, quality));
 
+  // compress: format tetap, kualitas dari slider, maks sisi opsional (0 = jaga ukuran asli)
+  async function compressImage(file, quality = 0.8, maxSide = 0) {
+    const { src, url } = await decodeImage(file);
+    const w0 = src.width || src.naturalWidth, h0 = src.height || src.naturalHeight;
+    const k = maxSide > 0 ? Math.min(1, maxSide / Math.max(w0, h0)) : 1;
+    const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
+    const ext = (file.name.match(/\.([^.]+)$/) || [])[1]?.toLowerCase() || '';
+    const type = file.type || '';
+    const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp'
+      : (ext === 'jpg' || ext === 'jpeg') ? 'image/jpeg'
+      : type === 'image/png' ? 'image/png' : type === 'image/webp' ? 'image/webp' : 'image/jpeg';
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    x.imageSmoothingQuality = 'high';
+    if (mime === 'image/jpeg') { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); }
+    x.drawImage(src, 0, 0, w, h);
+    if (url) URL.revokeObjectURL(url);
+    if (src.close) src.close();
+    return await toBlob(c, mime, quality);
+  }
+
   async function image(file, target = 'png', quality = 0.92) {
     const mime = IMG[target.toLowerCase()] || IMG.png;
     const { src, url } = await decodeImage(file);
@@ -637,7 +659,7 @@ const Konversi = (() => {
 
   // ---------- jenis + dispatcher ----------
   const KINDS = {
-    image: { label: 'gambar', targets: ['webp', 'png', 'jpg', 'pdf', 'ico'] },
+    image: { label: 'gambar', targets: ['compress', 'webp', 'png', 'jpg', 'pdf', 'ico'] },
     audio: { label: 'audio', targets: ['wav', 'mp3'] },
     video: { label: 'video', targets: ['gif', 'mp3'] },
     pdf: { label: 'pdf', targets: ['docx', 'txt', 'png'] },
@@ -679,12 +701,16 @@ const Konversi = (() => {
     xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   };
 
-  async function convert(file, target, quality = 0.92, onProgress) {
+  async function convert(file, target, quality = 0.92, onProgress, opts = {}) {
     const k = kindOf(file), t = (target || KINDS[k].targets[0]).toLowerCase();
     const base = file.name.replace(/\.[^.]+$/, '');
     const out = (ext, data) => ({ name: `${base}.${ext}`, blob: data });
 
     if (k === 'image') {
+      if (t === 'compress') {
+        const b = await compressImage(file, quality, opts.maxSide || 0);
+        return out(b.type === 'image/png' ? 'png' : b.type === 'image/webp' ? 'webp' : 'jpg', b);
+      }
       if (t === 'pdf') return out('pdf', await imageToPdf(file, quality));
       if (t === 'ico') return out('ico', await imageToIco(file));
       return out(t === 'jpeg' ? 'jpg' : t, await image(file, t, quality));
@@ -745,7 +771,7 @@ const Konversi = (() => {
   }
 
   return {
-    convert, image, imageToIco, imageToPdf,    audioToWav, audioToMp3, videoTo, decodeAudio, wav,
+    convert, image, compressImage, imageToIco, imageToPdf,    audioToWav, audioToMp3, videoTo, decodeAudio, wav,
     pdfToText, pdfToImage, docxFromText, docxToText, docxToHtml, docxParts,
     xlsxRows, rowsToXlsx, xmlToJson, jsonToXml, mdToHtml, mdToText, htmlToText,
     srtToVtt, vttToSrt, jsonToCsv, csvToJson, parseCsv, parseTsv, parseDelim, rowsToJson,

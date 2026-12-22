@@ -7,7 +7,7 @@ https://hyenavia-auto.github.io/vythios/
 
 | Input | Can become |
 |---|---|
-| Images PNG/JPG/WebP/GIF/BMP/AVIF/SVG | WebP, PNG, JPG (adjustable quality), PDF, ICO |
+| Images PNG/JPG/WebP/GIF/BMP/AVIF/SVG | WebP, PNG, JPG (adjustable quality), PDF, ICO; **compress** (same format, quality slider + Max px) |
 | Audio MP3/M4A/OGG/WAV/FLAC/Opus | WAV 16-bit PCM, MP3 128 kbps |
 | Video MP4/MOV/MKV/WebM | GIF (320px, 10 fps), MP3 |
 | PDF | Word (.docx), TXT, PNG (page 1) |
@@ -23,6 +23,10 @@ https://hyenavia-auto.github.io/vythios/
 
 ## Honest limits
 
+- **Image compress**: keeps the format (PNG stays PNG, JPG stays JPG, WebP stays WebP). The Quality slider
+  sets the encoder quality (no effect on PNG; lossless), and **Max px** limits the longest side (0 = keep
+  original). A PNG only gets smaller if Max px resizes it or the pixels compress better; other image types
+  fall back to JPG.
 - **PDF → Word is text only.** Images, tables, columns and layout are lost. A scanned PDF produces an
   empty .docx (there is no text layer). Layout-preserving conversion needs a different engine.
 - **XLSX**: first sheet only, no formulas/styles/merged cells. Numbers and text survive, dates become

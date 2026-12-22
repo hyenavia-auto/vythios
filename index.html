@@ -250,6 +250,7 @@
   <button id="clear" class="danger" disabled>Clear</button>
   <span class="grow"></span>
   <label class="q">Quality <input id="q" type="range" min="40" max="100" value="92"><span id="qv">92</span></label>
+  <label class="q">Max px <input id="ms" type="number" min="0" max="8192" step="1" value="0" style="width:58px;background:#0e1016;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:3px 6px;font:inherit" title="compress: batasi sisi terpanjang (0 = ukuran asli)"></label>
 </div>
 
 <div id="listhead"><span id="stats" role="status" aria-live="polite"></span><span class="lhint" id="lhint">click a chip to change format · dashed chips are output options · video needs a one-time 32 MB download</span></div>
@@ -285,6 +286,7 @@ const rowsEl = document.getElementById('list'), drop = document.getElementById('
       picker = document.getElementById('file'), go = document.getElementById('go'),
       allBtn = document.getElementById('all'), clearBtn = document.getElementById('clear'),
       quality = document.getElementById('q'), qv = document.getElementById('qv'),
+      maxSide = document.getElementById('ms'),
       statsEl = document.getElementById('stats'), modal = document.getElementById('modal'),
       mbody = document.getElementById('mbody'), mtitle = document.getElementById('mtitle'),
       msub = document.getElementById('msub'), mdown = document.getElementById('mdown');
@@ -342,7 +344,7 @@ function render() {
     const chips = k.targets.map(t => {
       const opt = ['min', 'pretty'].includes(t);
       const sep = opt && !sepDone ? (sepDone = true, '<span class="chip-sep" aria-hidden="true"></span>') : '';
-      return `${sep}<button class="chip${opt ? ' opt' : ''}" data-i="${i}" data-t="${t}" aria-pressed="${t === it.target}" aria-label="convert ${esc(it.file.name)} to ${t}" title="${opt ? 'output option, not a format' : 'target format'}">${t}</button>`;
+      return `${sep}<button class="chip${opt ? ' opt' : ''}" data-i="${i}" data-t="${t}" aria-pressed="${t === it.target}" aria-label="convert ${esc(it.file.name)} to ${t}" title="${t === 'compress' ? 'compress in place: same format, quality slider, max px' : opt ? 'output option, not a format' : 'target format'}">${t}</button>`;
     }).join('');
     const state = it.err ? `<div class="state bad">failed</div><div class="meta" style="justify-content:flex-end">${esc(it.err)}</div>`
       : it.busy ? `<div class="state">converting</div><div class="track"><i></i></div>`
@@ -369,7 +371,7 @@ function add(files) {
   for (const f of files) {
     const kind = Konversi.kindOf(f), targets = Konversi.KINDS[kind].targets;
     const from = f.name.slice(f.name.lastIndexOf('.') + 1).toLowerCase();
-    items.push({ file: f, kind, target: targets.find(t => t !== from) || targets[0] });
+    items.push({ file: f, kind, target: targets.find(t => t !== from && t !== 'compress') || targets[0] });
   }
   render();
 }
@@ -402,7 +404,7 @@ async function convertAll() {
   const q = quality.value / 100;
   for (const it of items) {
     it.busy = true; it.err = null; render();
-    try { it.out = await Konversi.convert(it.file, it.target, q); }
+    try { it.out = await Konversi.convert(it.file, it.target, q, undefined, { maxSide: Math.max(0, +maxSide.value || 0) }); }
     catch (err) { it.err = err.message || 'failed'; it.out = null; }
     it.busy = false; render();
   }
