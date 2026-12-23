@@ -7,10 +7,10 @@ https://hyenavia-auto.github.io/vythios/
 
 | Input | Can become |
 |---|---|
-| Images PNG/JPG/WebP/GIF/BMP/AVIF/SVG | WebP, PNG, JPG (adjustable quality), PDF, ICO; **compress** (same format, quality slider + Max px) |
-| Audio MP3/M4A/OGG/WAV/FLAC/Opus | WAV 16-bit PCM, MP3 128 kbps |
+| Images PNG/JPG/WebP/GIF/BMP/AVIF/SVG | WebP, PNG, JPG (adjustable quality), PDF, ICO; **compress** (same format, quality slider + Max px + Max KB target size) |
+| Audio MP3/M4A/OGG/WAV/FLAC/Opus | WAV 16-bit PCM, MP3 (64–320 kbps); optional **trim** start–end in seconds |
 | Video MP4/MOV/MKV/WebM | GIF (320px, 10 fps), MP3 |
-| PDF | Word (.docx), TXT, PNG (page 1) |
+| PDF | Word (.docx), TXT, PNG (page 1), **pngs** (every page as PNG in one ZIP) |
 | Word .docx | TXT, HTML |
 | Excel .xlsx | CSV, JSON |
 | CSV / TSV | JSON, XLSX, CSV ⇄ TSV |
@@ -24,9 +24,15 @@ https://hyenavia-auto.github.io/vythios/
 ## Honest limits
 
 - **Image compress**: keeps the format (PNG stays PNG, JPG stays JPG, WebP stays WebP). The Quality slider
-  sets the encoder quality (no effect on PNG; lossless), and **Max px** limits the longest side (0 = keep
-  original). A PNG only gets smaller if Max px resizes it or the pixels compress better; other image types
-  fall back to JPG.
+  sets the encoder quality (no effect on PNG; lossless), **Max px** limits the longest side (0 = keep
+  original) and **Max KB** is a target size: quality drops first (PNG only: dimensions), then the
+  longest side shrinks ×0.8 per step until the file fits. If it cannot fit even at tiny sizes you get
+  the smallest attempt, not an error. A PNG only gets smaller if Max px / Max KB resizes it or the
+  pixels compress better; other image types fall back to JPG.
+- **Audio trim**: `Trim start–end` in seconds applies to WAV and MP3 output (0 = file start/end).
+  End before start is an error. MP3 is CBR at the chosen kbps (default 128), no ID3 tags.
+- **PDF → pngs**: 2× scale (144 dpi), pages named `page-01.png`, … inside a ZIP. Large PDFs mean
+  many canvases rendered one at a time — slow, and memory-heavy past ~100 pages.
 - **PDF → Word is text only.** Images, tables, columns and layout are lost. A scanned PDF produces an
   empty .docx (there is no text layer). Layout-preserving conversion needs a different engine.
 - **XLSX**: first sheet only, no formulas/styles/merged cells. Numbers and text survive, dates become

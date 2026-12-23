@@ -37,7 +37,7 @@ const EDITOR = (() => {
 
   async function renderPage(bytes, index, scale = 1) {
     const pj = await pdfjs();
-    const pdf = await pj.getDocument({ data: bytes.slice(0) }).promise;
+    const pdf = await pj.getDocument({ data: bytes.slice(0), isEvalSupported: false }).promise;
     const page = await pdf.getPage(index + 1);
     const viewport = page.getViewport({ scale });
     const canvas = document.createElement('canvas');
@@ -236,7 +236,7 @@ const EDITOR = (() => {
   async function compressPdf(bytes, { dpi = 120, quality = 0.72 } = {}) {
     const { PDFDocument } = await lib();
     const pj = await pdfjs();
-    const pdf = await pj.getDocument({ data: bytes.slice(0) }).promise;
+    const pdf = await pj.getDocument({ data: bytes.slice(0), isEvalSupported: false }).promise;
     const out = await PDFDocument.create();
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
@@ -268,7 +268,7 @@ const EDITOR = (() => {
   // potongan teks yang bisa diklik: koordinat PDF (origin kiri-bawah), ukuran dari matriks font
   async function textItems(bytes, index) {
     const pj = await pdfjs();
-    const pdf = await pj.getDocument({ data: bytes.slice(0) }).promise;
+    const pdf = await pj.getDocument({ data: bytes.slice(0), isEvalSupported: false }).promise;
     const tc = await (await pdf.getPage(index + 1)).getTextContent();
     return tc.items.filter(it => it.str.trim()).map(it => {
       const t = it.transform;
@@ -279,7 +279,7 @@ const EDITOR = (() => {
 
   async function extractText(bytes) {
     const pj = await pdfjs();
-    const pdf = await pj.getDocument({ data: bytes.slice(0) }).promise;
+    const pdf = await pj.getDocument({ data: bytes.slice(0), isEvalSupported: false }).promise;
     const pages = [];
     for (let i = 1; i <= pdf.numPages; i++) {
       const tc = await (await pdf.getPage(i)).getTextContent();

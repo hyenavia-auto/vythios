@@ -57,6 +57,13 @@ const png = (() => {                       // PNG merah 10x10 lewat canvas
     const dec = await new (window.AudioContext)().decodeAudioData(await again.blob.arrayBuffer());
     ok('wav->wav roundtrip', Math.abs(dec.length / dec.sampleRate - n / sr) < 0.02, `${(dec.length / dec.sampleRate).toFixed(2)}s @ ${dec.sampleRate}`);
     ok('wav audio nyata', Math.abs(dec.getChannelData(0)[200]) > 0.1);
+    // 3b. trim audio: 0.25–0.5s dari 1s
+    const tw = await Konversi.convert(new File([w], 't.wav', { type: 'audio/wav' }), 'wav', 0.92, undefined, { trimStart: 0.25, trimEnd: 0.5 });
+    const td = await new (window.AudioContext)().decodeAudioData(await tw.blob.arrayBuffer());
+    ok('trim wav 0.25-0.5s', Math.abs(td.length / td.sampleRate - 0.25) < 0.03, `${(td.length / td.sampleRate).toFixed(2)}s`);
+    let trimErr = '';
+    try { await Konversi.convert(new File([w], 't.wav', { type: 'audio/wav' }), 'wav', 0.92, undefined, { trimStart: 0.8, trimEnd: 0.2 }); } catch (e) { trimErr = e.message; }
+    ok('trim rentang terbalik = error', trimErr.includes('trim range'), trimErr);
 
     // 4. json <-> csv
     const json = JSON.stringify([{ nama: 'a, b', nilai: 1 }, { nama: 'c"d', nilai: 2 }]);
@@ -119,6 +126,22 @@ const png = (() => {                       // PNG merah 10x10 lewat canvas
       ok('pdf->docx dibuat', asDocx.name === 'img.docx' && (await asDocx.blob.size) > 0, `${await asDocx.blob.size}b`);
       const asTxt = await Konversi.convert(pdfFile, 'txt');
       ok('pdf->txt tanpa teks = kosong', (await asTxt.blob.text()).trim() === '');
+      // 2 halaman kosong bikinan sendiri -> zip berisi 2 PNG
+      const mkPdf = n => {
+        const objs = ['<</Type/Catalog/Pages 2 0 R>>', `<</Type/Pages/Kids[${Array.from({ length: n }, (_, i) => `${i + 3} 0 R`).join(' ')}]/Count ${n}>>`];
+        for (let i = 0; i < n; i++) objs.push('<</Type/Page/Parent 2 0 R/MediaBox[0 0 100 100]>>');
+        let s = '%PDF-1.4\n'; const offs = [];
+        objs.forEach((o, i) => { offs.push(s.length); s += `${i + 1} 0 obj${o}endobj\n`; });
+        const x = s.length;
+        s += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('');
+        s += `trailer<</Size ${objs.length + 1}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`;
+        return s;
+      };
+      const pz = await Konversi.convert(new File([mkPdf(2)], 'two.pdf', { type: 'application/pdf' }), 'pngs');
+      const un2 = await Konversi.unzipAll(new Uint8Array(await pz.blob.arrayBuffer()));
+      const pnames = [...un2.keys()];
+      const pf = un2.get(pnames[0]);
+      ok('pdf->pngs zip 2 halaman', pz.name === 'two-pages.zip' && pnames.length === 2 && pnames[0] === 'page-01.png' && pf[0] === 0x89 && pf[1] === 0x50, `${pz.name} ${pnames.join(',')}`);
     } catch (e) {
       ok('pdf.js (butuh internet)', false, e.message);
     }
@@ -190,6 +213,11 @@ const png = (() => {                       // PNG merah 10x10 lewat canvas
         `${mb.length}b`);
       const dec2 = await new (window.AudioContext)().decodeAudioData(await mp3.blob.arrayBuffer());
       ok('mp3 durasi ~1s', Math.abs(dec2.length / dec2.sampleRate - 1) < 0.15, `${(dec2.length / dec2.sampleRate).toFixed(2)}s`);
+      const mp3lo = await Konversi.convert(wavFile, 'mp3', 0.92, undefined, { kbps: 64 });
+      ok('mp3 64 kbps lebih kecil', mp3lo.blob.type === 'audio/mpeg' && mp3lo.blob.size < mp3.blob.size, `${mp3.blob.size}b -> ${mp3lo.blob.size}b`);
+      const mp3t = await Konversi.convert(wavFile, 'mp3', 0.92, undefined, { trimStart: 0.2, trimEnd: 0.7 });
+      const dec3 = await new (window.AudioContext)().decodeAudioData(await mp3t.blob.arrayBuffer());
+      ok('mp3 trim 0.5s', Math.abs(dec3.length / dec3.sampleRate - 0.5) < 0.12, `${(dec3.length / dec3.sampleRate).toFixed(2)}s`);
     } catch (e) {
       ok('lamejs (butuh internet)', false, e.message);
     }
@@ -226,6 +254,16 @@ const png = (() => {                       // PNG merah 10x10 lewat canvas
       const jIn = new File([await png], 'pic.jpg', { type: 'image/jpeg' });
       const jOut = await Konversi.convert(jIn, 'compress', 0.7);
       ok('compress jpg format tetap', jOut.name === 'pic.jpg' && jOut.blob.type === 'image/jpeg' && jOut.blob.size > 0, `${jOut.name} ${jOut.blob.type} ${jOut.blob.size}b`);
+      // compress ke target ukuran: gambar 800x800 gradien -> <= 20 KB
+      const gc = document.createElement('canvas'); gc.width = gc.height = 800;
+      const gx = gc.getContext('2d'), gg = gx.createLinearGradient(0, 0, 800, 800);
+      gg.addColorStop(0, '#e33'); gg.addColorStop(0.5, '#3e3'); gg.addColorStop(1, '#33e');
+      gx.fillStyle = gg; gx.fillRect(0, 0, 800, 800);
+      const gb = await new Promise(r => gc.toBlob(r, 'image/png'));
+      const bigJpg = new File([gb], 'photo.jpg', { type: 'image/jpeg' });
+      const tgt = await Konversi.convert(bigJpg, 'compress', 0.92, undefined, { maxBytes: 20 * 1024 });
+      const tbmp = await createImageBitmap(tgt.blob);
+      ok('compress target <= 20 KB', tgt.blob.type === 'image/jpeg' && tgt.blob.size <= 20 * 1024 && tgt.blob.size > 0, `${tgt.blob.size}b ${tbmp.width}px`);
     }
 
     // 15. regresi XSS: label opsi AcroForm tidak boleh dibangun lewat innerHTML

@@ -90,26 +90,58 @@ const Konversi = (() => {
   const toBlob = (c, mime, quality) => new Promise((res, rej) =>
     c.toBlob(b => b ? res(b) : rej(new Error('image encoding failed')), mime, quality));
 
-  // compress: format tetap, kualitas dari slider, maks sisi opsional (0 = jaga ukuran asli)
-  async function compressImage(file, quality = 0.8, maxSide = 0) {
+  // compress: format tetap, kualitas dari slider, maks sisi opsional (0 = jaga ukuran asli).
+  // maxBytes > 0 (target ukuran): turunkan kualitas dulu (kecuali PNG, lossless), lalu sisi
+  // terpanjang ×0,8 sampai muat. Berhenti di hasil terkecil kalau tidak mungkin muat.
+  async function compressImage(file, quality = 0.8, maxSide = 0, maxBytes = 0) {
     const { src, url } = await decodeImage(file);
-    const w0 = src.width || src.naturalWidth, h0 = src.height || src.naturalHeight;
-    const k = maxSide > 0 ? Math.min(1, maxSide / Math.max(w0, h0)) : 1;
-    const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
-    const ext = (file.name.match(/\.([^.]+)$/) || [])[1]?.toLowerCase() || '';
-    const type = file.type || '';
-    const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp'
-      : (ext === 'jpg' || ext === 'jpeg') ? 'image/jpeg'
-      : type === 'image/png' ? 'image/png' : type === 'image/webp' ? 'image/webp' : 'image/jpeg';
-    const c = document.createElement('canvas');
-    c.width = w; c.height = h;
-    const x = c.getContext('2d');
-    x.imageSmoothingQuality = 'high';
-    if (mime === 'image/jpeg') { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); }
-    x.drawImage(src, 0, 0, w, h);
-    if (url) URL.revokeObjectURL(url);
-    if (src.close) src.close();
-    return await toBlob(c, mime, quality);
+    try {
+      const w0 = src.width || src.naturalWidth, h0 = src.height || src.naturalHeight;
+      const ext = (file.name.match(/\.([^.]+)$/) || [])[1]?.toLowerCase() || '';
+      const type = file.type || '';
+      const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp'
+        : (ext === 'jpg' || ext === 'jpeg') ? 'image/jpeg'
+        : type === 'image/png' ? 'image/png' : type === 'image/webp' ? 'image/webp' : 'image/jpeg';
+      const c = document.createElement('canvas');
+      const x = c.getContext('2d');
+      const enc = async (side, q) => {
+        const k = Math.min(1, side / Math.max(w0, h0));
+        const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
+        c.width = w; c.height = h;
+        x.imageSmoothingQuality = 'high';
+        if (mime === 'image/jpeg') { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); }
+        x.drawImage(src, 0, 0, w, h);
+        return await toBlob(c, mime, q);
+      };
+      let side = maxSide > 0 ? Math.min(maxSide, Math.max(w0, h0)) : Math.max(w0, h0);
+      if (!maxBytes) return await enc(side, quality);
+      let smallest = null;
+      const fit = async (s, q) => {
+        const b = await enc(s, q);
+        if (!smallest || b.size < smallest.size) smallest = b;
+        return b.size <= maxBytes ? b : null;
+      };
+      while (side >= 32) {
+        let ok = null;
+        if (mime === 'image/png') ok = await fit(side, 1);
+        else {
+          ok = await fit(side, quality);
+          if (!ok) {
+            let lo = 0.25, hi = quality;
+            for (let i = 0; i < 6; i++) {
+              const mid = (lo + hi) / 2, b = await fit(side, mid);
+              if (b) { ok = b; lo = mid; } else hi = mid;
+            }
+          }
+        }
+        if (ok) return ok;
+        side = Math.floor(side * 0.8);
+      }
+      return smallest;
+    } finally {
+      if (url) URL.revokeObjectURL(url);
+      if (src.close) src.close();
+    }
   }
 
   async function image(file, target = 'png', quality = 0.92) {
@@ -185,7 +217,19 @@ const Konversi = (() => {
     finally { ctx.close && ctx.close(); }
   }
 
-  async function audioToWav(file) { return wav(await decodeAudio(file)); }
+  // Potong [start, end) detik; 0/0 = utuh. Hasilnya AudioBuffer baru.
+  function trimBuffer(ab, start = 0, end = 0) {
+    if (!(start > 0) && !(end > 0)) return ab;
+    const sr = ab.sampleRate;
+    const s = Math.max(0, Math.round((start || 0) * sr));
+    const e = end > 0 ? Math.min(ab.length, Math.round(end * sr)) : ab.length;
+    if (e <= s) throw new Error('trim range is empty: end must be after start');
+    const out = new AudioBuffer({ length: e - s, numberOfChannels: ab.numberOfChannels, sampleRate: sr });
+    for (let c = 0; c < ab.numberOfChannels; c++) out.copyToChannel(ab.getChannelData(c).subarray(s, e), c);
+    return out;
+  }
+
+  async function audioToWav(file, start = 0, end = 0) { return wav(trimBuffer(await decodeAudio(file), start, end)); }
 
   function wav(ab) {
     const ch = ab.numberOfChannels, n = ab.length, sr = ab.sampleRate;
@@ -205,10 +249,10 @@ const Konversi = (() => {
     return new Blob([dv.buffer], { type: 'audio/wav' });
   }
 
-  // MP3 lewat lamejs (CDN, ~100 KB). Ponytail: CBR 128 kbps, tanpa tag ID3.
-  async function audioToMp3(file, kbps = 128) {
+  // MP3 lewat lamejs (same-origin, ~100 KB). CBR kbps (default 128), tanpa tag ID3.
+  async function audioToMp3(file, kbps = 128, start = 0, end = 0) {
     await loadScript(CDN.mp3, () => !!window.lamejs);
-    const ab = await decodeAudio(file);
+    const ab = trimBuffer(await decodeAudio(file), start, end);
     const ch = Math.min(2, ab.numberOfChannels);
     const pcm = i => {
       const f = ab.getChannelData(i), o = new Int16Array(f.length);
@@ -304,7 +348,7 @@ const Konversi = (() => {
 
   const openPdf = async (file) => {
     const L = await loadPdfjs();
-    return L.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    return L.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
   };
 
   // Ekstraksi teks. ponytail: paragraf/tata letak asli hilang; butuh text mapping rinci kalau perlu presisi.
@@ -328,7 +372,7 @@ const Konversi = (() => {
     return pages.join('\n\n');
   }
 
-  // Halaman 1 saja. ponytail: multi-halaman butuh output zip, tambah kalau perlu.
+  // Halaman 1 saja.
   async function pdfToImage(file, target = 'png', scale = 2) {
     const doc = await openPdf(file), page = await doc.getPage(1);
     const vp = page.getViewport({ scale });
@@ -338,6 +382,25 @@ const Konversi = (() => {
     if (target === 'jpg' || target === 'jpeg') { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); }
     await page.render({ canvasContext: x, viewport: vp }).promise;
     return await toBlob(c, IMG[target] || IMG.png, 0.92);
+  }
+
+  // Semua halaman → PNG, dibungkus satu ZIP (store).
+  async function pdfToImages(file, scale = 2, onProgress) {
+    const doc = await openPdf(file), entries = [];
+    for (let p = 1; p <= doc.numPages; p++) {
+      const page = await doc.getPage(p);
+      const vp = page.getViewport({ scale });
+      const c = document.createElement('canvas');
+      c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      const x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: x, viewport: vp }).promise;
+      const b = await toBlob(c, IMG.png, 1);
+      entries.push({ name: `page-${String(p).padStart(2, '0')}.png`, data: new Uint8Array(await b.arrayBuffer()) });
+      page.cleanup();
+      if (onProgress) onProgress(p / doc.numPages);
+    }
+    return new Blob([zipStore(entries)], { type: 'application/zip' });
   }
 
   // ---------- DOCX ----------
@@ -662,7 +725,7 @@ const Konversi = (() => {
     image: { label: 'gambar', targets: ['compress', 'webp', 'png', 'jpg', 'pdf', 'ico'] },
     audio: { label: 'audio', targets: ['wav', 'mp3'] },
     video: { label: 'video', targets: ['gif', 'mp3'] },
-    pdf: { label: 'pdf', targets: ['docx', 'txt', 'png'] },
+    pdf: { label: 'pdf', targets: ['docx', 'txt', 'png', 'pngs'] },
     docx: { label: 'docx', targets: ['txt', 'html'] },
     xlsx: { label: 'xlsx', targets: ['csv', 'json'] },
     json: { label: 'json', targets: ['csv', 'tsv', 'xml', 'xlsx', 'min', 'pretty'] },
@@ -708,7 +771,7 @@ const Konversi = (() => {
 
     if (k === 'image') {
       if (t === 'compress') {
-        const b = await compressImage(file, quality, opts.maxSide || 0);
+        const b = await compressImage(file, quality, opts.maxSide || 0, opts.maxBytes || 0);
         return out(b.type === 'image/png' ? 'png' : b.type === 'image/webp' ? 'webp' : 'jpg', b);
       }
       if (t === 'pdf') return out('pdf', await imageToPdf(file, quality));
@@ -716,11 +779,14 @@ const Konversi = (() => {
       return out(t === 'jpeg' ? 'jpg' : t, await image(file, t, quality));
     }
     if (k === 'audio') {
-      return t === 'mp3' ? out('mp3', await audioToMp3(file)) : out('wav', await audioToWav(file));
+      const s = opts.trimStart || 0, e = opts.trimEnd || 0;
+      return t === 'mp3' ? out('mp3', await audioToMp3(file, opts.kbps || 128, s, e))
+        : out('wav', await audioToWav(file, s, e));
     }
     if (k === 'video') return out(t, await videoTo(file, t, onProgress));
     if (k === 'pdf') {
       if (t === 'png') return out('png', await pdfToImage(file, 'png'));
+      if (t === 'pngs') return { name: `${base}-pages.zip`, blob: await pdfToImages(file, 2, onProgress) };
       const txt = await pdfToText(file);
       if (t === 'docx') return out('docx', docxFromText(txt));
       return out('txt', blob(txt, 'text/plain'));
@@ -772,7 +838,7 @@ const Konversi = (() => {
 
   return {
     convert, image, compressImage, imageToIco, imageToPdf,    audioToWav, audioToMp3, videoTo, decodeAudio, wav,
-    pdfToText, pdfToImage, docxFromText, docxToText, docxToHtml, docxParts,
+    pdfToText, pdfToImage, pdfToImages, trimBuffer, docxFromText, docxToText, docxToHtml, docxParts,
     xlsxRows, rowsToXlsx, xmlToJson, jsonToXml, mdToHtml, mdToText, htmlToText,
     srtToVtt, vttToSrt, jsonToCsv, csvToJson, parseCsv, parseTsv, parseDelim, rowsToJson,
     fileToBase64, base64ToBlob, kindOf, KINDS, zipStore, unzipAll,
