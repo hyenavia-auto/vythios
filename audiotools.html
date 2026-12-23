@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vythios — Audio toolkit</title>
+<meta name="theme-color" content="#0b0d0e">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/tool.css">
+<style>
+  .wavewrap { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; background: rgba(9,12,14,.5); padding: 6px; overflow: hidden; }
+  #wave { display: block; width: 100%; height: 170px; touch-action: none; cursor: crosshair; border-radius: 6px; }
+  .flist { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .flist:empty { display: none; }
+  .flist li { display: flex; align-items: center; gap: 6px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: rgba(9,12,14,.4); font-size: 12.5px; }
+  .flist .nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
+  .flist .sz { color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .flist button { min-height: 26px; padding: 2px 8px; font-size: 12px; }
+  #tinfo, #minfo { font-size: 12px; }
+  #tstat, #mstat { margin: 10px 0 0; font-size: 12.5px; }
+  #tkbpswrap, #mkbpswrap { min-width: 92px; }
+</style>
+</head>
+<body>
+
+<header>
+  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
+  <div>
+    <h1>Vythios<span>.</span> Audio toolkit</h1>
+    <p>See the waveform, cut a region, join files and normalize — WAV or MP3, all local.</p>
+  </div>
+  <nav class="seg" aria-label="Sections">
+    <a href="index.html">Tools</a>
+    <a href="convert.html">Convert</a>
+    <a href="editor.html">PDF editor</a>
+  </nav>
+</header>
+
+<main style="display:flex;flex-direction:column;gap:14px">
+  <section class="card">
+    <h2>Trim</h2>
+    <div class="row">
+      <input id="tfile" type="file" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac,.opus,.webm" aria-label="Choose audio to trim">
+      <span id="tinfo" class="muted">No audio loaded.</span>
+    </div>
+    <div class="wavewrap"><canvas id="wave" width="1000" height="170" aria-label="Waveform — drag to select the region to keep"></canvas></div>
+    <div class="row" style="margin-top:10px">
+      <label class="field">Start (s)<input id="tstart" type="number" min="0" step="0.01" value="0"></label>
+      <label class="field">End (s)<input id="tend" type="number" min="0" step="0.01" value="0"></label>
+      <button id="tplay" type="button" disabled>Play region</button>
+      <span class="grow"></span>
+      <label class="field">Format
+        <select id="tfmt" aria-label="Trim output format">
+          <option value="wav">WAV (16-bit PCM)</option>
+          <option value="mp3">MP3</option>
+        </select>
+      </label>
+      <label class="field hidden" id="tkbpswrap">Bitrate
+        <select id="tkbps" aria-label="Trim MP3 bitrate">
+          <option value="64">64 kbps</option><option value="96">96 kbps</option>
+          <option value="128" selected>128 kbps</option><option value="192">192 kbps</option>
+          <option value="256">256 kbps</option><option value="320">320 kbps</option>
+        </select>
+      </label>
+      <label class="chk"><input id="tnorm" type="checkbox"> Normalize</label>
+      <button id="tgo" class="primary" type="button" disabled>Download trimmed</button>
+    </div>
+    <p class="muted" id="tstat" style="margin:10px 0 0">Pick an audio file, then drag across the waveform (or type start/end in seconds) to choose the part to keep.</p>
+  </section>
+
+  <section class="card">
+    <h2>Merge</h2>
+    <div class="row">
+      <input id="mfiles" type="file" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac,.opus,.webm" multiple aria-label="Choose audio files to merge">
+      <span id="minfo" class="muted">No files added.</span>
+    </div>
+    <ul id="mlist" class="flist" aria-live="polite"></ul>
+    <div class="row" style="margin-top:10px">
+      <label class="field">Format
+        <select id="mfmt" aria-label="Merge output format">
+          <option value="wav">WAV (16-bit PCM)</option>
+          <option value="mp3">MP3</option>
+        </select>
+      </label>
+      <label class="field hidden" id="mkbpswrap">Bitrate
+        <select id="mkbps" aria-label="Merge MP3 bitrate">
+          <option value="64">64 kbps</option><option value="96">96 kbps</option>
+          <option value="128" selected>128 kbps</option><option value="192">192 kbps</option>
+          <option value="256">256 kbps</option><option value="320">320 kbps</option>
+        </select>
+      </label>
+      <label class="chk"><input id="mnorm" type="checkbox"> Normalize</label>
+      <span class="grow"></span>
+      <button id="mclear" type="button" disabled>Clear</button>
+      <button id="mgo" class="primary" type="button" disabled>Download merged</button>
+    </div>
+    <p class="muted" id="mstat" style="margin:10px 0 0">Files are joined in list order. Mixed sample rates are resampled to the highest one; mono is widened when any file is stereo. Normalize scales the final mix so its loudest peak sits near full scale.</p>
+  </section>
+</main>
+
+<footer>
+  Core in <code>audiotools.js</code>: WebAudio decode, OfflineAudioContext resample, WAV 16-bit PCM and MP3 via lamejs (same-origin vendor). Only formats your browser can decode are accepted.
+</footer>
+
+<script src="assets/cdn.js"></script>
+<script src="audiotools.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const fmtSize = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(2)} MB`;
+  const mmss = s => { const m = Math.floor(s / 60), r = s - m * 60; return `${m}:${r.toFixed(2).padStart(5, '0')}`; };
+  const setStat = (el, text, cls = 'muted') => { el.textContent = text; el.className = cls; };
+  function download(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  function btn(text, label, disabled, fn) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = text; b.setAttribute('aria-label', label); b.disabled = disabled;
+    b.addEventListener('click', fn);
+    return b;
+  }
+
+  // ================= TRIM =================
+  const wave = $('wave');
+  let tbuf = null, tPeaks = null, tDrag = null, tAC = null, tNode = null;
+
+  function drawWave() {
+    const ctx = wave.getContext('2d'), W = wave.width, H = wave.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,255,255,.03)'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.beginPath(); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
+    if (!tbuf || !tPeaks) {
+      ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.font = '14px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('Load an audio file to see its waveform', W / 2, H / 2 - 10);
+      return;
+    }
+    const dur = tbuf.duration;
+    const s = Math.max(0, Math.min(dur, +$('tstart').value || 0));
+    const eRaw = +$('tend').value;
+    const e = eRaw > 0 ? Math.max(0, Math.min(dur, eRaw)) : dur;
+    const a = Math.min(s, e) / dur, b = Math.max(s, e) / dur;
+    ctx.fillStyle = 'rgba(245,196,81,.15)'; ctx.fillRect(a * W, 0, (b - a) * W, H);
+    const n = tPeaks.length, bw = Math.max(1, W / n - 0.6);
+    ctx.fillStyle = '#8fd0e8';
+    for (let i = 0; i < n; i++) {
+      const h = Math.max(1, tPeaks[i] * (H / 2 - 4));
+      ctx.fillRect((i / n) * W, H / 2 - h, bw, h * 2);
+    }
+    ctx.strokeStyle = '#f5c451'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(a * W, 0); ctx.lineTo(a * W, H); ctx.moveTo(b * W, 0); ctx.lineTo(b * W, H); ctx.stroke();
+    if (tDrag) {
+      const x1 = Math.min(tDrag.x0, tDrag.x1) * W, x2 = Math.max(tDrag.x0, tDrag.x1) * W;
+      ctx.fillStyle = 'rgba(245,196,81,.25)'; ctx.fillRect(x1, 0, x2 - x1, H);
+      ctx.strokeStyle = '#ffd469'; ctx.lineWidth = 2; ctx.strokeRect(x1, 0, x2 - x1, H);
+    }
+  }
+  function wx(e) { const r = wave.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1))); }
+
+  wave.addEventListener('pointerdown', e => {
+    if (!tbuf) return;
+    e.preventDefault();
+    try { wave.setPointerCapture(e.pointerId); } catch { /* released */ }
+    tDrag = { x0: wx(e), x1: wx(e) };
+    drawWave();
+  });
+  wave.addEventListener('pointermove', e => { if (!tDrag) return; tDrag.x1 = wx(e); drawWave(); });
+  function endWave(e) {
+    if (!tDrag) return;
+    tDrag.x1 = wx(e);
+    const lo = Math.min(tDrag.x0, tDrag.x1), hi = Math.max(tDrag.x0, tDrag.x1);
+    tDrag = null;
+    if (hi - lo >= 0.004 && tbuf) {
+      const dur = tbuf.duration;
+      $('tstart').value = (lo * dur).toFixed(2);
+      $('tend').value = (hi * dur).toFixed(2);
+      setStat($('tstat'), `Selected ${mmss(lo * dur)} → ${mmss(hi * dur)} (${mmss((hi - lo) * dur)}). Press Play region to check it.`, 'muted');
+    }
+    drawWave();
+  }
+  wave.addEventListener('pointerup', endWave);
+  wave.addEventListener('pointercancel', () => { tDrag = null; drawWave(); });
+  $('tstart').addEventListener('input', drawWave);
+  $('tend').addEventListener('input', drawWave);
+
+  async function stopPlay() {
+    if (tNode) {
+      try { tNode.onended = null; tNode.stop(); } catch { /* already stopped */ }
+      try { tNode.disconnect(); } catch { /* noop */ }
+      tNode = null;
+    }
+    $('tplay').textContent = 'Play region';
+  }
+  $('tplay').addEventListener('click', async () => {
+    if (!tbuf) return;
+    if (tNode) { await stopPlay(); return; }
+    const dur = tbuf.duration;
+    const s = Math.max(0, +$('tstart').value || 0);
+    const eRaw = +$('tend').value;
+    const e = eRaw > 0 ? Math.min(dur, eRaw) : dur;
+    if (e <= s) { setStat($('tstat'), 'Trim range is empty: end must be after start.', 'err'); return; }
+    try {
+      tAC = tAC || new (window.AudioContext || window.webkitAudioContext)();
+      if (tAC.state === 'suspended') await tAC.resume();
+      tNode = tAC.createBufferSource();
+      tNode.buffer = tbuf; tNode.connect(tAC.destination);
+      tNode.onended = () => { tNode = null; $('tplay').textContent = 'Play region'; };
+      tNode.start(0, s, e - s);
+      $('tplay').textContent = 'Stop';
+      setStat($('tstat'), `Playing ${mmss(s)} → ${mmss(e)}…`, 'muted');
+    } catch (err) {
+      setStat($('tstat'), 'Could not play: ' + (err.message || err), 'err');
+    }
+  });
+
+  function toggleKbps(sel, wrap) { $(wrap).classList.toggle('hidden', $(sel).value !== 'mp3'); }
+  $('tfmt').addEventListener('change', () => toggleKbps('tfmt', 'tkbpswrap'));
+  toggleKbps('tfmt', 'tkbpswrap');
+
+  $('tfile').addEventListener('change', async () => {
+    const f = $('tfile').files[0];
+    if (!f) return;
+    await stopPlay();
+    tbuf = null; tPeaks = null;
+    $('tgo').disabled = true; $('tplay').disabled = true;
+    drawWave();
+    setStat($('tstat'), 'Decoding audio…', 'muted');
+    try {
+      const b = await AudioTools.decode(f);
+      tbuf = b;
+      tPeaks = AudioTools.peaks(b, wave.width);
+      $('tinfo').textContent = `${f.name} · ${mmss(b.duration)} · ${b.sampleRate} Hz · ${b.numberOfChannels} ch`;
+      $('tstart').value = '0'; $('tend').value = b.duration.toFixed(2);
+      $('tgo').disabled = false; $('tplay').disabled = false;
+      setStat($('tstat'), 'Drag on the waveform to pick a region, or type start/end. Play to check, then download.', 'muted');
+      drawWave();
+    } catch (e) {
+      tbuf = null; tPeaks = null;
+      $('tinfo').textContent = f.name;
+      setStat($('tstat'), 'Could not read this audio: ' + (e.message || e), 'err');
+      drawWave();
+    } finally {
+      $('tfile').value = '';
+    }
+  });
+
+  $('tgo').addEventListener('click', async () => {
+    if (!tbuf) return;
+    const b = $('tgo'), old = b.textContent;
+    b.disabled = true; b.textContent = 'Encoding…';
+    try {
+      await stopPlay();
+      let out = AudioTools.trim(tbuf, +$('tstart').value || 0, +$('tend').value || 0);
+      if ($('tnorm').checked) out = AudioTools.normalize(out);
+      const fmt = $('tfmt').value;
+      const blob = await AudioTools.encode(out, fmt, +$('tkbps').value);
+      const name = `trimmed.${fmt}`;
+      download(blob, name);
+      setStat($('tstat'), `Saved ${name} · ${mmss(out.duration)} · ${out.sampleRate} Hz · ${out.numberOfChannels} ch · ${fmtSize(blob.size)}`, 'ok');
+    } catch (e) {
+      setStat($('tstat'), 'Could not export: ' + (e.message || e), 'err');
+    } finally {
+      b.textContent = old; b.disabled = !tbuf;
+    }
+  });
+
+  // ================= MERGE =================
+  const mItems = [];
+  let mBusy = false;
+  function renderMerge() {
+    const ul = $('mlist'); ul.textContent = '';
+    for (const [i, it] of mItems.entries()) {
+      const li = document.createElement('li');
+      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = it.name; nm.title = it.name;
+      const meta = document.createElement('span'); meta.className = 'sz';
+      meta.textContent = it.err ? 'cannot decode' : it.buf ? `${mmss(it.dur)} · ${it.buf.sampleRate} Hz` : 'decoding…';
+      if (it.err) meta.classList.add('err');
+      const up = btn('↑', 'Move ' + it.name + ' up', i === 0, () => { [mItems[i - 1], mItems[i]] = [mItems[i], mItems[i - 1]]; renderMerge(); });
+      const dn = btn('↓', 'Move ' + it.name + ' down', i === mItems.length - 1, () => { [mItems[i + 1], mItems[i]] = [mItems[i], mItems[i + 1]]; renderMerge(); });
+      const rm = btn('Remove', 'Remove ' + it.name, false, () => { mItems.splice(i, 1); renderMerge(); });
+      li.append(nm, meta, up, dn, rm); ul.append(li);
+    }
+    const ready = mItems.filter(x => x.buf).length;
+    $('mgo').disabled = !mItems.length || ready !== mItems.length || mBusy;
+    $('mclear').disabled = !mItems.length || mBusy;
+    $('minfo').textContent = mItems.length ? `${mItems.length} file${mItems.length !== 1 ? 's' : ''} · ${ready} ready` : 'No files added.';
+  }
+  $('mfiles').addEventListener('change', async () => {
+    const files = [...$('mfiles').files];
+    $('mfiles').value = '';
+    for (const f of files) mItems.push({ name: f.name, file: f, buf: null, dur: 0, err: false, busy: false });
+    renderMerge();
+    for (const it of mItems) {
+      if (it.buf || it.err || it.busy) continue;
+      it.busy = true;
+      try {
+        const b = await AudioTools.decode(it.file);
+        it.buf = b; it.dur = b.duration;
+      } catch {
+        it.err = true;
+      }
+      it.busy = false;
+      if (mItems.includes(it)) renderMerge();
+    }
+  });
+  $('mclear').addEventListener('click', () => { if (!mBusy) { mItems.length = 0; renderMerge(); } });
+  function toggleMergeKbps() { $('mkbpswrap').classList.toggle('hidden', $('mfmt').value !== 'mp3'); }
+  $('mfmt').addEventListener('change', toggleMergeKbps);
+  toggleMergeKbps();
+
+  $('mgo').addEventListener('click', async () => {
+    if (!mItems.length || mBusy) return;
+    if (mItems.some(x => !x.buf)) {
+      setStat($('mstat'), mItems.some(x => x.err) ? 'Some files could not be decoded — remove them and try again.' : 'Still decoding, try again in a moment.', 'err');
+      return;
+    }
+    const b = $('mgo'), old = b.textContent;
+    mBusy = true; b.disabled = true; $('mclear').disabled = true; b.textContent = 'Merging…';
+    try {
+      let out = await AudioTools.concat(mItems.map(x => x.buf));
+      if ($('mnorm').checked) out = AudioTools.normalize(out);
+      const fmt = $('mfmt').value;
+      const blob = await AudioTools.encode(out, fmt, +$('mkbps').value);
+      const name = `merged.${fmt}`;
+      download(blob, name);
+      setStat($('mstat'), `Saved ${name} · ${mItems.length} file${mItems.length !== 1 ? 's' : ''} · ${mmss(out.duration)} · ${out.sampleRate} Hz · ${out.numberOfChannels} ch · ${fmtSize(blob.size)}`, 'ok');
+    } catch (e) {
+      setStat($('mstat'), 'Could not merge: ' + (e.message || e), 'err');
+    } finally {
+      mBusy = false; b.textContent = old; renderMerge();
+    }
+  });
+
+  window.addEventListener('pagehide', () => { stopPlay(); });
+})();
+</script>
+</body>
+</html>

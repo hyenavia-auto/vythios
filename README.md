@@ -14,6 +14,10 @@ The home page (`index.html`) is a searchable hub. The converter now lives at `co
 | `texttools.html` | JSON/CSV, Base64, URL, SHA-256, UUID, password, case, counts |
 | `qr.html` | Generate (text/URL/Wi-Fi/vCard) and scan QR codes |
 | `ziptool.html` | Create ZIP archives and extract existing ones |
+| `pdftool.html` | Merge, split, reorder/extract, rotate, number, watermark PDFs; images → PDF |
+| `redact.html` | True PDF redaction: draw black boxes, pages flattened so the text is gone |
+| `audiotools.html` | Waveform view, region trim, merge, normalize → WAV or MP3 |
+| `recorder.html` | Microphone → WAV/MP3, webcam → PNG/JPG, screen → WebM |
 | `cpp.html` | C++ → Windows .exe via GitHub Actions (needs your own PAT) |
 
 
@@ -85,8 +89,9 @@ Also: drop several PDFs at once to append them to the working document, and pres
 Same rules as the converter — no upload, no server. pdf.js renders the pages, pdf-lib does page ops and
 writes the result; both are served from `assets/vendor/` and load on first use.
 
-Limits: one PDF at a time (merge appends whole files, no cross-file page drag), no redaction (black boxes
-cover, the text underneath stays in the file — same for `Replace`: the original line is hidden, not deleted),
+Limits: one PDF at a time (merge appends whole files, no cross-file page drag), no true redaction in the
+editor — use `redact.html` for flattened redaction (the editor's black boxes and `Replace` only cover text,
+the original stays in the file), no password-protected PDFs in the editor,
 replacement text is always Helvetica at the source size with no reflow, so a longer string overruns its
 neighbours and a shorter one leaves the covered box visible on a coloured background, `Compress` is lossy
 and turns text into an image (a small text PDF can grow), no OCR, and page thumbnails are capped at 110 px
@@ -126,12 +131,40 @@ All five pages share `assets/tool.css` and each core is standalone (`texttools.j
   ZIP64 (>4 GB or >65,535 entries) and split archives are not supported; extraction is in memory, so very
   large archives are limited by available RAM.
 
+## Tool pages (Wave 2)
+
+Wave 2 adds a PDF suite, an audio toolkit and a recorder, built on the same stack — `assets/tool.css` for
+chrome, one standalone core file per toolkit (`pdftools.js`, `audiotools.js`), pdf-lib/pdf.js/lamejs from
+`assets/vendor/`. Still no uploads, no accounts, no server.
+
+- **PDF toolkit** (`pdftool.html`): reorder, extract or delete pages with an order string (`3, 1-2`; repeat
+  a page, skip pages, ranges `3-5`), rotate all saved pages, add page numbers (`1 / N`), stamp a watermark,
+  split into one PDF per comma chunk (downloaded as a ZIP) and merge several PDFs in list order. Images → PDF
+  embeds PNG/JPEG as-is (other decodable types are converted to WebP first), one per page, either fitting the
+  page or placed on A4 with white margins (max 2000 px on the long side). Copies text and vector content
+  untouched; annotations, bookmarks and form fields are not preserved by page copies. Encrypted PDFs must be
+  unlocked first.
+- **Redact PDF** (`redact.html`): drag boxes on each page, render quality 1.5× or 2×, then saving rasterizes
+  every page (JPEG q0.9), paints the boxes black in pixels and writes a new image-only PDF. The text under a
+  box does not exist in the output — but neither does any other text: the whole file becomes images, so it is
+  no longer selectable/searchable and gets larger. That is the deliberate trade for real redaction.
+- **Audio toolkit** (`audiotools.html`): waveform canvas, drag to select the region to keep, numeric
+  start/end in seconds, Play region (AudioContext), optional normalize, export WAV 16-bit PCM or MP3
+  (64–320 kbps CBR). Merge joins files in list order, resampling mixed sample rates to the highest one and
+  widening mono to stereo when any file is stereo; normalize scales the final mix so its loudest peak sits
+  near full scale. Decoding uses the browser's codecs and resamples to the AudioContext rate (usually
+  48 kHz); only formats the browser can decode work, and long files are held in memory as float PCM.
+- **Recorder** (`recorder.html`): microphone recording (MediaRecorder) is decoded and re-encoded locally to
+  WAV 16-bit PCM or MP3; webcam preview with Capture → PNG/JPEG at the camera's native resolution; screen
+  share recording → WebM (VP9/VP8, video only, no system audio). Needs https or localhost and browser
+  permission; streams are stopped on Stop and on leaving the page. Screen recordings keep going if you stop
+  sharing while recording; the resulting WebM is playable in Chromium browsers (Safari may not decode VP9/VP8
+  MediaRecorder WebM).
+
 ### Roadmap (locked waves)
 
-Wave 2: PDF suite (merge/split/rotate/delete/reorder, page numbers, watermark, true redaction, images →
-one PDF), audio toolkit (waveform, region trim, merge, normalize), recorder (mic → WAV/MP3, webcam → PNG/JPG,
-screen → WebM). Wave 3: OCR (Tesseract WASM), video trim/frame via ffmpeg, TTS (Web Speech API), diff
-viewer. Deliberately out of scope for all waves: accounts/cloud, exchange rates, AI APIs, any backend.
+Wave 2 is done (above). Wave 3: OCR (Tesseract WASM), video trim/frame via ffmpeg, TTS (Web Speech API),
+diff viewer. Deliberately out of scope for all waves: accounts/cloud, exchange rates, AI APIs, any backend.
 
 ## Run locally
 
@@ -143,5 +176,7 @@ python -m http.server 8080     # http://localhost:8080
 `PASS n` / `FAIL n`. `editortest.html` runs 27 more for the PDF editor core (page ops, blanks, marks, forms,
 numbers, watermark, text, replace, compress, split, merge). `toolstest.html` runs 37 assertions for the
 Wave 1 core files (text toolkit, image toolkit incl. EXIF strip + palette + favicon pack, ZIP deflate
-extract, QR encode → decode roundtrip).
+extract, QR encode → decode roundtrip). `w2test.html` runs 18 assertions for the Wave 2 cores (page-order
+parsing, organize, split ZIP, merge, images → PDF, raster redaction, WAV/MP3 encode, trim, normalize,
+resample, concat).
 Video tests are opt-in because they download the ffmpeg core: `selftest.html?ffmpeg` (needs `_t/sample.mp4`).

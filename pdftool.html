@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vythios — PDF toolkit</title>
+<meta name="theme-color" content="#0b0d0e">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/tool.css">
+<style>
+  .flist { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .flist:empty { display: none; }
+  .flist li { display: flex; align-items: center; gap: 6px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: rgba(9,12,14,.4); font-size: 12.5px; }
+  .flist .nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
+  .flist .sz { color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .flist button { min-height: 26px; padding: 2px 8px; font-size: 12px; }
+  #porder { width: 100%; min-width: 180px; }
+  #pmark { width: 150px; }
+  #pstat, #mstat, #istat { margin: 10px 0 0; font-size: 12.5px; }
+  #pinfo, #minfo, #iinfo { font-size: 12px; }
+</style>
+</head>
+<body>
+
+<header>
+  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
+  <div>
+    <h1>Vythios<span>.</span> PDF toolkit</h1>
+    <p>Merge, split, reorder, rotate, number pages and turn images into a PDF — all local.</p>
+  </div>
+  <nav class="seg" aria-label="Sections">
+    <a href="index.html">Tools</a>
+    <a href="convert.html">Convert</a>
+    <a href="editor.html">PDF editor</a>
+  </nav>
+</header>
+
+<main style="display:flex;flex-direction:column;gap:14px">
+  <section class="card">
+    <h2>Organize &amp; split one PDF</h2>
+    <div class="row">
+      <input id="pfile" type="file" accept="application/pdf,.pdf" aria-label="Choose a PDF">
+      <span id="pinfo" class="muted">No PDF loaded.</span>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label class="field" style="flex:1 1 220px">Page order
+        <input id="porder" type="text" inputmode="numeric" placeholder="1-3, 5, 2  (empty = all pages)" autocomplete="off" spellcheck="false" aria-label="Page order, for example 1-3, 5, 2">
+      </label>
+      <label class="field">Rotate all
+        <select id="prot" aria-label="Rotate all saved pages">
+          <option value="0">0°</option><option value="90">90° clockwise</option>
+          <option value="180">180°</option><option value="270">270° clockwise</option>
+        </select>
+      </label>
+      <label class="field">Watermark text
+        <input id="pmark" type="text" maxlength="60" placeholder="optional" autocomplete="off" aria-label="Watermark text">
+      </label>
+    </div>
+    <p class="muted" style="margin:8px 0 0;font-size:12px">Order selects and reorders output pages: repeat a page, skip pages to delete them, or write a range like <code>3-5</code> to extract. Split makes one PDF per comma chunk, so use the same field as ranges (<code>1-3, 4-6</code>).</p>
+    <div class="row" style="margin-top:10px">
+      <label class="chk"><input id="pnum" type="checkbox"> Add page numbers</label>
+      <span class="grow"></span>
+      <button id="psplit" type="button" disabled>Split ranges → ZIP</button>
+      <button id="pgo" class="primary" type="button" disabled>Save PDF</button>
+    </div>
+    <p class="muted" id="pstat" style="margin:10px 0 0">Choose a PDF to reorder, extract, rotate, number or watermark pages.</p>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>Merge PDFs</h2>
+      <div class="row">
+        <input id="mfiles" type="file" accept="application/pdf,.pdf" multiple aria-label="Choose PDFs to merge">
+      </div>
+      <ul id="mlist" class="flist" aria-live="polite"></ul>
+      <div class="row" style="margin-top:10px">
+        <span id="minfo" class="muted">No files added.</span>
+        <span class="grow"></span>
+        <button id="mclear" type="button" disabled>Clear</button>
+        <button id="mgo" class="primary" type="button" disabled>Merge → PDF</button>
+      </div>
+      <p class="muted" id="mstat" style="margin:10px 0 0">Files are joined in list order. Reorder them with the arrows before merging.</p>
+    </section>
+
+    <section class="card">
+      <h2>Images → PDF</h2>
+      <div class="row">
+        <input id="ifiles" type="file" accept="image/*" multiple aria-label="Choose images">
+        <span id="iinfo" class="muted"></span>
+      </div>
+      <ul id="ilist" class="flist" aria-live="polite"></ul>
+      <div class="row" style="margin-top:10px">
+        <label class="field">Page size
+          <select id="isize" aria-label="Page size">
+            <option value="fit">Fit each image</option>
+            <option value="a4">A4 (white margins)</option>
+          </select>
+        </label>
+        <span class="grow"></span>
+        <button id="iclear" type="button" disabled>Clear</button>
+        <button id="igo" class="primary" type="button" disabled>Make PDF</button>
+      </div>
+      <p class="muted" id="istat" style="margin:10px 0 0">PNG and JPEG are embedded as-is; other image types are converted locally first. One image per page, in list order.</p>
+    </section>
+  </div>
+</main>
+
+<footer>
+  Built on <code>editor.js</code> (pdf-lib + pdf.js, same-origin) via <code>pdftools.js</code>. Files stay in this tab; password-protected PDFs must be unlocked first.
+</footer>
+
+<script src="assets/cdn.js"></script>
+<script src="assets/zip.js"></script>
+<script src="editor.js"></script>
+<script src="pdftools.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const fmt = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(2)} MB`;
+  const pdfErr = e => {
+    const m = String(e && e.message || e);
+    return /encrypt|password/i.test(m) ? 'this PDF is encrypted — unlock it first' : m;
+  };
+  const setStat = (el, text, cls = 'muted') => { el.textContent = text; el.className = cls; };
+  const outName = (name, suffix) => (name || 'file').replace(/\.pdf$/i, '') + suffix;
+  function download(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  function btn(text, label, disabled, fn) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = text; b.setAttribute('aria-label', label); b.disabled = disabled;
+    b.addEventListener('click', fn);
+    return b;
+  }
+  function renderList(ul, arr, onChange, meta) {
+    ul.textContent = '';
+    for (const [i, it] of arr.entries()) {
+      const li = document.createElement('li');
+      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = it.name; nm.title = it.name;
+      const sz = document.createElement('span'); sz.className = 'sz'; sz.textContent = meta ? meta(it) : fmt(it.size);
+      const up = btn('↑', 'Move ' + it.name + ' up', i === 0, () => { [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; onChange(); });
+      const dn = btn('↓', 'Move ' + it.name + ' down', i === arr.length - 1, () => { [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]]; onChange(); });
+      const rm = btn('Remove', 'Remove ' + it.name, false, () => { arr.splice(i, 1); onChange(); });
+      li.append(nm, sz, up, dn, rm); ul.append(li);
+    }
+  }
+
+  // ---------- organize / split ----------
+  let srcFile = null, srcBytes = null, srcPages = 0;
+  $('pfile').addEventListener('change', async () => {
+    const f = $('pfile').files[0];
+    srcFile = null; srcBytes = null; srcPages = 0;
+    $('pgo').disabled = true; $('psplit').disabled = true;
+    if (!f) { $('pinfo').textContent = 'No PDF loaded.'; setStat($('pstat'), 'Choose a PDF to reorder, extract, rotate, number or watermark pages.'); return; }
+    $('pinfo').textContent = f.name;
+    setStat($('pstat'), 'Reading PDF…');
+    try {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const n = await PdfTools.pageCount(bytes);
+      srcFile = f; srcBytes = bytes; srcPages = n;
+      $('pgo').disabled = false; $('psplit').disabled = false;
+      $('pinfo').textContent = `${f.name} · ${n} page${n !== 1 ? 's' : ''} · ${fmt(f.size)}`;
+      setStat($('pstat'), `Ready — ${n} page${n !== 1 ? 's' : ''}. Leave order empty to keep every page in order.`);
+    } catch (e) {
+      setStat($('pstat'), 'Could not open PDF: ' + pdfErr(e), 'err');
+    }
+  });
+
+  $('pgo').addEventListener('click', async () => {
+    if (!srcBytes) return;
+    const b = $('pgo'), old = b.textContent;
+    b.disabled = true; $('psplit').disabled = true; b.textContent = 'Building…';
+    try {
+      const r = await PdfTools.organize(srcBytes, {
+        order: $('porder').value, rotate: $('prot').value, numbers: $('pnum').checked, watermark: $('pmark').value,
+      });
+      const name = outName(srcFile.name, '-edited.pdf');
+      download(r.blob, name);
+      setStat($('pstat'), `Saved ${name} · ${r.pages} page${r.pages !== 1 ? 's' : ''} · ${fmt(r.blob.size)}`, 'ok');
+    } catch (e) {
+      setStat($('pstat'), 'Could not build PDF: ' + pdfErr(e), 'err');
+    } finally {
+      b.textContent = old; b.disabled = !srcBytes; $('psplit').disabled = !srcBytes;
+    }
+  });
+
+  $('psplit').addEventListener('click', async () => {
+    if (!srcBytes) return;
+    const b = $('psplit'), old = b.textContent;
+    b.disabled = true; $('pgo').disabled = true; b.textContent = 'Splitting…';
+    try {
+      const r = await PdfTools.split(srcBytes, $('porder').value);
+      const name = outName(srcFile.name, '-split.zip');
+      download(r.blob, name);
+      setStat($('pstat'), `Split into ${r.names.length} PDF${r.names.length !== 1 ? 's' : ''} → ${name} · ${fmt(r.blob.size)} (${r.names.join(', ')})`, 'ok');
+    } catch (e) {
+      setStat($('pstat'), 'Could not split PDF: ' + pdfErr(e), 'err');
+    } finally {
+      b.textContent = old; b.disabled = !srcBytes; $('pgo').disabled = !srcBytes;
+    }
+  });
+
+  // ---------- merge ----------
+  const mergeFiles = [];
+  function renderMerge() {
+    renderList($('mlist'), mergeFiles, renderMerge);
+    const total = mergeFiles.reduce((a, f) => a + f.size, 0);
+    $('minfo').textContent = mergeFiles.length ? `${mergeFiles.length} PDF${mergeFiles.length !== 1 ? 's' : ''} · ${fmt(total)}` : 'No files added.';
+    $('mgo').disabled = !mergeFiles.length; $('mclear').disabled = !mergeFiles.length;
+  }
+  $('mfiles').addEventListener('change', () => {
+    for (const f of $('mfiles').files) mergeFiles.push({ name: f.name, size: f.size, file: f });
+    $('mfiles').value = '';
+    renderMerge();
+  });
+  $('mclear').addEventListener('click', () => { mergeFiles.length = 0; renderMerge(); });
+  $('mgo').addEventListener('click', async () => {
+    if (!mergeFiles.length) return;
+    const b = $('mgo'), old = b.textContent;
+    b.disabled = true; $('mclear').disabled = true; b.textContent = 'Merging…';
+    try {
+      const blob = await PdfTools.merge(mergeFiles.map(x => x.file));
+      download(blob, 'merged.pdf');
+      setStat($('mstat'), `Merged ${mergeFiles.length} PDF${mergeFiles.length !== 1 ? 's' : ''} → merged.pdf · ${fmt(blob.size)}`, 'ok');
+    } catch (e) {
+      setStat($('mstat'), 'Could not merge: ' + pdfErr(e), 'err');
+    } finally {
+      b.textContent = old; b.disabled = !mergeFiles.length; $('mclear').disabled = !mergeFiles.length;
+    }
+  });
+
+  // ---------- images → PDF ----------
+  const imgFiles = [];
+  function renderImgs() {
+    renderList($('ilist'), imgFiles, renderImgs);
+    const total = imgFiles.reduce((a, f) => a + f.size, 0);
+    $('iinfo').textContent = imgFiles.length ? `${imgFiles.length} image${imgFiles.length !== 1 ? 's' : ''} · ${fmt(total)}` : '';
+    $('igo').disabled = !imgFiles.length; $('iclear').disabled = !imgFiles.length;
+  }
+  $('ifiles').addEventListener('change', () => {
+    for (const f of $('ifiles').files) imgFiles.push({ name: f.name, size: f.size, file: f });
+    $('ifiles').value = '';
+    renderImgs();
+  });
+  $('iclear').addEventListener('click', () => { imgFiles.length = 0; renderImgs(); });
+  $('igo').addEventListener('click', async () => {
+    if (!imgFiles.length) return;
+    const b = $('igo'), old = b.textContent;
+    b.disabled = true; $('iclear').disabled = true; b.textContent = 'Making PDF…';
+    try {
+      const blob = await PdfTools.imagesToPdf(imgFiles.map(x => x.file), { size: $('isize').value });
+      download(blob, 'images.pdf');
+      setStat($('istat'), `Saved images.pdf · ${imgFiles.length} page${imgFiles.length !== 1 ? 's' : ''} · ${fmt(blob.size)}`, 'ok');
+    } catch (e) {
+      setStat($('istat'), 'Could not make PDF: ' + pdfErr(e), 'err');
+    } finally {
+      b.textContent = old; b.disabled = !imgFiles.length; $('iclear').disabled = !imgFiles.length;
+    }
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vythios — Redact PDF</title>
+<meta name="theme-color" content="#0b0d0e">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/tool.css">
+<style>
+  main { display: flex; flex-direction: column; gap: 14px; }
+  .stage { margin-top: 12px; display: flex; justify-content: center; background: #0e1214; border: 1px solid var(--line); border-radius: 10px; padding: 8px; max-height: 78vh; overflow: auto; }
+  #rcv { max-width: 100%; height: auto; touch-action: none; cursor: crosshair; border-radius: 4px; box-shadow: 0 6px 24px -12px #000; display: block; }
+  #rstat { margin: 10px 0 0; font-size: 12.5px; }
+</style>
+</head>
+<body>
+
+<header>
+  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
+  <div>
+    <h1>Vythios<span>.</span> Redact PDF</h1>
+    <p>Black out sensitive areas for real — pages are flattened so covered text is gone.</p>
+  </div>
+  <nav class="seg" aria-label="Sections">
+    <a href="index.html">Tools</a>
+    <a href="convert.html">Convert</a>
+    <a href="editor.html">PDF editor</a>
+  </nav>
+</header>
+
+<main>
+  <section class="card">
+    <div class="row">
+      <input id="rfile" type="file" accept="application/pdf,.pdf" aria-label="Choose a PDF to redact">
+      <span id="rinfo" class="muted">No PDF loaded.</span>
+      <label class="field" style="margin-left:auto">Render quality
+        <select id="rscale" aria-label="Render quality">
+          <option value="1.5">1.5× (108 dpi)</option>
+          <option value="2" selected>2× (144 dpi)</option>
+        </select>
+      </label>
+    </div>
+    <p class="muted" style="margin:10px 0 0;font-size:12.5px">Drag a box over anything sensitive on each page. Saving renders every page to an image, paints the boxes black and writes a new PDF, so the original text under the boxes does not exist in the output. Because pages are flattened, text is no longer selectable or searchable anywhere in the file, and the file gets bigger.</p>
+  </section>
+
+  <section class="card" id="rwork" hidden>
+    <div class="row">
+      <button id="rprev" type="button">← Prev</button>
+      <span id="rpg" class="mono" aria-live="polite">Page —</span>
+      <button id="rnext" type="button">Next →</button>
+      <span class="grow"></span>
+      <button id="rundo" type="button" disabled>Undo box</button>
+      <button id="rclear" type="button" disabled>Clear page</button>
+      <button id="rgo" class="primary" type="button" disabled>Redact &amp; download PDF</button>
+    </div>
+    <div class="stage"><canvas id="rcv" aria-label="PDF page — drag to mark redactions"></canvas></div>
+    <p class="muted" id="rstat" style="margin:10px 0 0">Drag on the page to add black boxes.</p>
+  </section>
+</main>
+
+<footer>
+  Redaction in <code>pdftools.js</code>: pdf.js renders each page, boxes are painted into the pixels, pdf-lib builds a new image-only PDF. Nothing leaves this tab.
+</footer>
+
+<script src="assets/cdn.js"></script>
+<script src="assets/zip.js"></script>
+<script src="editor.js"></script>
+<script src="pdftools.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const fmt = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(2)} MB`;
+  const setStat = (text, cls = 'muted') => { const el = $('rstat'); el.textContent = text; el.className = cls; };
+  const pdfErr = e => {
+    const m = String(e && e.message || e);
+    return /encrypt|password/i.test(m) ? 'this PDF is encrypted — unlock it first' : m;
+  };
+  const cv = $('rcv');
+  let bytes = null, fileName = '', total = 0, pg = 0, rects = {}, base = null, drag = null, token = 0, busy = false;
+
+  function reset() {
+    bytes = null; fileName = ''; total = 0; pg = 0; rects = {}; base = null; drag = null; busy = false;
+    token++;
+    $('rwork').hidden = true; $('rcv').width = 0; $('rcv').height = 0;
+  }
+
+  $('rfile').addEventListener('change', async () => {
+    const f = $('rfile').files[0];
+    reset();
+    if (!f) { $('rinfo').textContent = 'No PDF loaded.'; return; }
+    fileName = f.name;
+    $('rinfo').textContent = `${f.name} · ${fmt(f.size)}`;
+    $('rstat').className = 'muted'; $('rstat').textContent = 'Reading PDF…';
+    try {
+      const b = new Uint8Array(await f.arrayBuffer());
+      const n = await PdfTools.pageCount(b);
+      bytes = b; total = n; pg = 0; rects = {};
+      $('rwork').hidden = false;
+      await loadPage(0);
+    } catch (e) {
+      reset();
+      $('rinfo').textContent = f.name;
+      $('rwork').hidden = false;
+      $('rstat').className = 'err'; $('rstat').textContent = 'Could not open PDF: ' + pdfErr(e);
+    }
+  });
+
+  function setBusy(on) {
+    busy = on;
+    for (const id of ['rprev', 'rnext', 'rundo', 'rclear', 'rgo']) $(id).disabled = true;
+    if (on) $('rprev').textContent = '← Prev';
+  }
+
+  function updateUI() {
+    if (!bytes) return;
+    const list = rects[pg] || [];
+    const boxes = Object.values(rects).reduce((a, l) => a + l.length, 0);
+    const pages = Object.values(rects).filter(l => l.length).length;
+    $('rpg').textContent = `Page ${pg + 1} / ${total} · ${list.length} box${list.length === 1 ? '' : 'es'}` + (boxes ? ` · ${boxes} total` : '');
+    $('rprev').disabled = busy || pg === 0;
+    $('rnext').disabled = busy || pg >= total - 1;
+    $('rundo').disabled = busy || !list.length;
+    $('rclear').disabled = busy || !list.length;
+    $('rgo').disabled = busy || !boxes;
+  }
+
+  function summary() {
+    const all = Object.entries(rects).filter(([, l]) => l.length);
+    const n = all.reduce((a, [, l]) => a + l.length, 0);
+    if (n) setStat(`${n} box${n === 1 ? '' : 'es'} on ${all.length} page${all.length === 1 ? '' : 's'} — saving flattens all ${total} page${total === 1 ? '' : 's'}.`);
+    else setStat('Drag on the page to add black boxes. Saved pages become images.');
+  }
+
+  async function loadPage(i) {
+    const my = ++token;
+    base = null; drag = null;
+    setBusy(true);
+    $('rpg').textContent = `Page ${i + 1} / ${total} · rendering…`;
+    $('rstat').className = 'muted';
+    try {
+      const r = await EDITOR.renderPage(bytes, i, 1.4);
+      if (my !== token) return;
+      pg = i; base = r.canvas;
+      cv.width = base.width; cv.height = base.height;
+      setBusy(false);
+      draw(); updateUI();
+      const got = Object.values(rects).reduce((a, l) => a + l.length, 0);
+      setStat(got ? `${got} box${got === 1 ? '' : 'es'} marked. Saving flattens all ${total} page${total === 1 ? '' : 's'}.`
+        : 'Drag on the page to add black boxes. Saved pages become images.', 'muted');
+    } catch (e) {
+      if (my !== token) return;
+      setBusy(false);
+      $('rstat').className = 'err'; $('rstat').textContent = 'Could not render page: ' + pdfErr(e);
+    }
+  }
+
+  function normRect(d) {
+    const x1 = Math.max(0, Math.min(1, Math.min(d.x0, d.x1))), x2 = Math.max(0, Math.min(1, Math.max(d.x0, d.x1)));
+    const y1 = Math.max(0, Math.min(1, Math.min(d.y0, d.y1))), y2 = Math.max(0, Math.min(1, Math.max(d.y0, d.y1)));
+    return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+  }
+
+  function draw() {
+    if (!base) return;
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(base, 0, 0);
+    ctx.fillStyle = '#000';
+    for (const r of (rects[pg] || [])) ctx.fillRect(r.x * cv.width, r.y * cv.height, r.w * cv.width, r.h * cv.height);
+    if (drag) {
+      const d = normRect(drag);
+      ctx.fillStyle = 'rgba(0,0,0,.72)';
+      ctx.fillRect(d.x * cv.width, d.y * cv.height, d.w * cv.width, d.h * cv.height);
+      ctx.strokeStyle = '#f5c451';
+      ctx.lineWidth = Math.max(2, cv.width / 420);
+      ctx.strokeRect(d.x * cv.width, d.y * cv.height, d.w * cv.width, d.h * cv.height);
+    }
+  }
+
+  function frac(e) {
+    const r = cv.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1))),
+      y: Math.max(0, Math.min(1, (e.clientY - r.top) / (r.height || 1))),
+    };
+  }
+
+  cv.addEventListener('pointerdown', e => {
+    if (!base || busy) return;
+    e.preventDefault();
+    const p = frac(e);
+    drag = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+    try { cv.setPointerCapture(e.pointerId); } catch { /* pointer already released */ }
+    draw();
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const p = frac(e);
+    drag.x1 = p.x; drag.y1 = p.y;
+    draw();
+  });
+  function endDrag(e) {
+    if (!drag) return;
+    const p = frac(e);
+    drag.x1 = p.x; drag.y1 = p.y;
+    const r = normRect(drag);
+    drag = null;
+    if (r.w >= 0.004 && r.h >= 0.004) {
+      (rects[pg] = rects[pg] || []).push({ x: +r.x.toFixed(4), y: +r.y.toFixed(4), w: +r.w.toFixed(4), h: +r.h.toFixed(4) });
+    }
+    draw(); updateUI(); summary();
+  }
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', () => { drag = null; draw(); });
+
+  $('rprev').addEventListener('click', () => { if (!busy && base && pg > 0) loadPage(pg - 1); });
+  $('rnext').addEventListener('click', () => { if (!busy && base && pg < total - 1) loadPage(pg + 1); });
+  $('rundo').addEventListener('click', () => {
+    if (busy || !base) return;
+    const l = rects[pg] || []; l.pop(); if (!l.length) delete rects[pg];
+    draw(); updateUI(); summary();
+  });
+  $('rclear').addEventListener('click', () => {
+    if (busy || !base) return;
+    delete rects[pg];
+    draw(); updateUI(); summary();
+  });
+
+  $('rgo').addEventListener('click', async () => {
+    if (!bytes || busy) return;
+    const boxes = Object.values(rects).reduce((a, l) => a + l.length, 0);
+    if (!boxes) { setStat('Draw at least one black box first.', 'err'); return; }
+    const b = $('rgo'), old = b.textContent, scale = +$('rscale').value;
+    setBusy(true);
+    b.textContent = 'Rasterizing…';
+    $('rstat').className = 'muted';
+    $('rstat').textContent = `Rasterizing ${total} page${total === 1 ? '' : 's'} at ${scale}× — keep this tab open…`;
+    await new Promise(r => setTimeout(r, 40)); // biar UI sempat menggambar status
+    try {
+      const blob = await PdfTools.redact(bytes, rects, { scale, quality: 0.9 });
+      const name = fileName.replace(/\.pdf$/i, '') + '-redacted.pdf';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      setStat(`Saved ${name} · ${total} page${total === 1 ? '' : 's'} · ${boxes} box${boxes === 1 ? '' : 'es'} · ${fmt(blob.size)}. Pages are images now — covered text is gone and nothing in the file is selectable or searchable.`, 'ok');
+    } catch (e) {
+      setStat('Redaction failed: ' + pdfErr(e), 'err');
+    } finally {
+      b.textContent = old;
+      setBusy(false);
+      updateUI();
+    }
+  });
+})();
+</script>
+</body>
+</html>

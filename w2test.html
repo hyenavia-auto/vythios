@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vythios — Wave 2 core tests</title>
+<meta name="theme-color" content="#0b0d0e">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/tool.css">
+</head>
+<body>
+<header>
+  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
+  <div><h1>Vythios<span>.</span> Wave 2 tests</h1><p>PDF toolkit, redaction and audio core — run in the browser.</p></div>
+</header>
+<main><section class="card"><h2 id="summary">Running…</h2><pre id="log" class="mono" style="white-space:pre-wrap;font-size:12px;margin:0"></pre></section></main>
+<footer>Also see <a href="selftest.html" style="color:var(--accent)">selftest</a>, <a href="toolstest.html" style="color:var(--accent)">toolstest</a> (Wave 1).</footer>
+<script src="assets/cdn.js"></script>
+<script src="assets/zip.js"></script>
+<script src="editor.js"></script>
+<script src="pdftools.js"></script>
+<script src="audiotools.js"></script>
+<script>
+(async () => {
+  const log = [], state = { pass: 0, fail: 0, log, done: false };
+  window.__w2test = state;
+  const out = document.getElementById('log');
+  const test = async (name, fn) => {
+    try { await fn(); state.pass++; log.push('PASS ' + name); }
+    catch (e) { state.fail++; log.push('FAIL ' + name + ' :: ' + (e && e.message || e)); }
+    out.textContent = log.join('\n');
+  };
+  const ok = (c, m = '') => { if (!c) throw new Error(m || 'assertion failed'); };
+  const eq = (a, b, m = '') => { if (a !== b) throw new Error(`${m} expected ${JSON.stringify(b)} got ${JSON.stringify(a)}`); };
+  const near = (a, b, tol, m = '') => { if (Math.abs(a - b) > tol) throw new Error(`${m} ${a} not within ${tol} of ${b}`); };
+  const throwsAsync = async (fn, re) => {
+    let err;
+    try { await fn(); } catch (e) { err = e; }
+    if (!err) throw new Error('did not throw');
+    if (re && !re.test(err.message)) throw new Error('wrong error: ' + err.message);
+  };
+
+  // ---------- PDF fixtures ----------
+  async function mkPdf(labels) {
+    const { PDFDocument, StandardFonts } = await EDITOR.lib();
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    for (const t of labels) { const p = doc.addPage([300, 400]); p.drawText(t, { x: 30, y: 300, size: 24, font }); }
+    return new Uint8Array(await doc.save());
+  }
+  const pdf = n => new Blob([new Uint8Array(n)], { type: 'application/pdf' });
+  const canvasBlob = async (w, h, color, mime) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d'); x.fillStyle = color; x.fillRect(0, 0, w, h);
+    return new File([await new Promise(r => c.toBlob(r, mime, 0.9))], 'img', { type: mime });
+  };
+
+  await test('pdf: parseOrder ranges, repeats and empty', () => {
+    eq(JSON.stringify(PdfTools.parseOrder('3, 1-2', 3)), '[2,0,1]');
+    eq(JSON.stringify(PdfTools.parseOrder('', 4)), '[0,1,2,3]');
+    eq(JSON.stringify(PdfTools.parseOrder('2, 2, 5-4', 5)), '[1,1,3,4]');
+  });
+  await test('pdf: parseOrder rejects bad input', async () => {
+    await throwsAsync(async () => PdfTools.parseOrder('4', 3), /out of range/);
+    await throwsAsync(async () => PdfTools.parseOrder('0', 3), /out of range/);
+    await throwsAsync(async () => PdfTools.parseOrder('1, x', 3), /invalid page range/);
+    await throwsAsync(async () => PdfTools.parseOrder('0-2', 3), /out of range/);
+  });
+
+  await test('pdf: organize reorders, rotates, adds numbers + watermark', async () => {
+    const src = await mkPdf(['ONE', 'TWO', 'THREE']);
+    eq(await PdfTools.pageCount(src), 3);
+    const r = await PdfTools.organize(src, { order: '3,1', rotate: 90, numbers: true, watermark: 'DRAFT' });
+    eq(r.pages, 2);
+    const out = new Uint8Array(await r.blob.arrayBuffer());
+    const doc = await PDFLib.PDFDocument.load(out);
+    eq(doc.getPageCount(), 2);
+    eq(doc.getPages()[0].getRotation().angle, 90);
+    eq(doc.getPages()[1].getRotation().angle, 90);
+    const t = (await EDITOR.extractText(out)).text;
+    ok(t.includes('THREE') && t.includes('ONE'), 'page content: ' + t.slice(0, 120));
+    ok(!t.includes('TWO'), 'TWO must be dropped');
+    ok(t.indexOf('THREE') < t.indexOf('ONE'), 'page 3 must come before page 1');
+    ok(t.includes('DRAFT'), 'watermark missing');
+    ok(t.includes('1 / 2') && t.includes('2 / 2'), 'page numbers missing');
+  });
+  await test('pdf: organize default keeps all pages, no rotation', async () => {
+    const src = await mkPdf(['ONE', 'TWO', 'THREE']);
+    const r = await PdfTools.organize(src, {});
+    const doc = await PDFLib.PDFDocument.load(new Uint8Array(await r.blob.arrayBuffer()));
+    eq(doc.getPageCount(), 3);
+    eq(doc.getPages()[0].getRotation().angle, 0);
+  });
+
+  await test('pdf: split ranges -> ZIP with one PDF per chunk', async () => {
+    const src = await mkPdf(['ONE', 'TWO', 'THREE']);
+    const r = await PdfTools.split(src, '1-2, 3');
+    eq(JSON.stringify(r.names), JSON.stringify(['pages-1-2.pdf', 'page-3.pdf']));
+    const map = await window.unzipAll(new Uint8Array(await r.blob.arrayBuffer()));
+    ok(map.has('pages-1-2.pdf') && map.has('page-3.pdf'), 'entries: ' + [...map.keys()].join(','));
+    const d1 = await PDFLib.PDFDocument.load(map.get('pages-1-2.pdf'));
+    eq(d1.getPageCount(), 2);
+    const t1 = (await EDITOR.extractText(map.get('pages-1-2.pdf'))).text;
+    ok(t1.includes('ONE') && t1.includes('TWO') && !t1.includes('THREE'));
+    const d2 = await PDFLib.PDFDocument.load(map.get('page-3.pdf'));
+    eq(d2.getPageCount(), 1);
+    ok((await EDITOR.extractText(map.get('page-3.pdf'))).text.includes('THREE'));
+  });
+  await test('pdf: split rejects empty / out-of-range', async () => {
+    const src = await mkPdf(['ONE', 'TWO']);
+    await throwsAsync(async () => PdfTools.split(src, ' '), /enter ranges/);
+    await throwsAsync(async () => PdfTools.split(src, '1-5'), /out of range/);
+  });
+
+  await test('pdf: merge two PDFs in order', async () => {
+    const a = pdf(await mkPdf(['A1', 'A2'])), b = pdf(await mkPdf(['B1']));
+    const blob = await PdfTools.merge([a, b]);
+    const doc = await PDFLib.PDFDocument.load(new Uint8Array(await blob.arrayBuffer()));
+    eq(doc.getPageCount(), 3);
+    const t = (await EDITOR.extractText(new Uint8Array(await blob.arrayBuffer()))).text;
+    ok(t.includes('A1') && t.includes('A2') && t.includes('B1'));
+    ok(t.indexOf('A2') < t.indexOf('B1'));
+    await throwsAsync(async () => PdfTools.merge([]), /add at least one/);
+  });
+
+  await test('pdf: images -> PDF (fit + A4 + webp conversion)', async () => {
+    const png = await canvasBlob(120, 80, '#ff0000', 'image/png');
+    const jpg = await canvasBlob(60, 120, '#0000ff', 'image/jpeg');
+    const webp = await canvasBlob(80, 40, '#00aa00', 'image/webp');
+    const fit = new Uint8Array(await (await PdfTools.imagesToPdf([png, jpg, webp], { size: 'fit' })).arrayBuffer());
+    const d = await PDFLib.PDFDocument.load(fit);
+    eq(d.getPageCount(), 3);
+    near(d.getPages()[0].getSize().width, 90, 0.01, 'png page width');
+    near(d.getPages()[0].getSize().height, 60, 0.01, 'png page height');
+    near(d.getPages()[1].getSize().width, 45, 0.01, 'jpg page width');
+    near(d.getPages()[2].getSize().width, 60, 0.01, 'webp page width');
+    const a4 = new Uint8Array(await (await PdfTools.imagesToPdf([jpg, png], { size: 'a4' })).arrayBuffer());
+    const da = await PDFLib.PDFDocument.load(a4);
+    eq(da.getPageCount(), 2);
+    near(da.getPages()[0].getSize().width, 595.28, 0.01, 'A4 width');
+    near(da.getPages()[0].getSize().height, 841.89, 0.01, 'A4 height');
+    await throwsAsync(async () => PdfTools.imagesToPdf([]), /add at least one/);
+  });
+
+  await test('pdf: redact rasterizes + blacks out boxes, text layer gone', async () => {
+    const src = await mkPdf(['SECRET', 'TWO', 'THREE']);
+    const r = await PdfTools.redact(src, { 0: [{ x: 0.05, y: 0.2, w: 0.6, h: 0.12 }] }, { scale: 1.5, quality: 0.85 });
+    const out = new Uint8Array(await r.arrayBuffer());
+    const doc = await PDFLib.PDFDocument.load(out);
+    eq(doc.getPageCount(), 3);
+    near(doc.getPages()[0].getSize().width, 300, 0.01, 'page width');
+    near(doc.getPages()[0].getSize().height, 400, 0.01, 'page height');
+    const t = (await EDITOR.extractText(out)).text;
+    ok(!/SECRET|TWO|THREE/.test(t), 'text layer should be gone: ' + t);
+    const { canvas } = await EDITOR.renderPage(out, 0, 1);
+    const cx = canvas.getContext('2d');
+    const box = cx.getImageData(60, 100, 1, 1).data; // inside 0.05..0.65 x, 0.2..0.32 y
+    const white = cx.getImageData(260, 380, 1, 1).data;
+    ok(box[0] < 40 && box[1] < 40 && box[2] < 40, 'box pixel: rgb(' + [...box].slice(0, 3) + ')');
+    ok(white[0] > 200 && white[1] > 200 && white[2] > 200, 'page bg pixel: rgb(' + [...white].slice(0, 3) + ')');
+  });
+
+  // ---------- audio fixtures ----------
+  function tone(sec, amp, freq = 440, sr = 44100, channels = 1) {
+    const n = Math.round(sec * sr);
+    const ab = new AudioBuffer({ length: n, numberOfChannels: channels, sampleRate: sr });
+    for (let c = 0; c < channels; c++) {
+      const d = ab.getChannelData(c);
+      for (let i = 0; i < n; i++) d[i] = amp * Math.sin(2 * Math.PI * (freq + c * 110) * i / sr);
+    }
+    return ab;
+  }
+  const maxAbs = ab => {
+    let m = 0;
+    for (let c = 0; c < ab.numberOfChannels; c++) {
+      const d = ab.getChannelData(c);
+      for (let i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i]));
+    }
+    return m;
+  };
+
+  await test('audio: trim slices exact samples and clamps end', async () => {
+    const src = tone(1, 0.5, 440, 44100);
+    const t = AudioTools.trim(src, 0.25, 0.5);
+    eq(t.length, Math.round(0.25 * 44100));
+    eq(t.sampleRate, 44100);
+    eq(t.numberOfChannels, 1);
+    const a = src.getChannelData(0), b = t.getChannelData(0);
+    eq(b[0], a[Math.round(0.25 * 44100)]);
+    eq(b[b.length - 1], a[Math.round(0.5 * 44100) - 1]);
+    const clamped = AudioTools.trim(src, 0.8, 5);
+    eq(clamped.length, src.length - Math.round(0.8 * 44100));
+    await throwsAsync(async () => AudioTools.trim(src, 0.6, 0.2), /trim range is empty/);
+  });
+  await test('audio: normalize peaks at 0.98, silence untouched', async () => {
+    const n = AudioTools.normalize(tone(0.1, 0.1, 440, 44100), 0.98);
+    near(maxAbs(n), 0.98, 1e-3);
+    const silent = new AudioBuffer({ length: 100, numberOfChannels: 1, sampleRate: 44100 });
+    eq(maxAbs(AudioTools.normalize(silent)), 0);
+  });
+  await test('audio: peaks shape', async () => {
+    const p = AudioTools.peaks(tone(0.2, 0.5, 440, 44100), 100);
+    eq(p.length, 100);
+    let m = 0, neg = false;
+    for (const v of p) { if (v < 0) neg = true; m = Math.max(m, v); }
+    ok(!neg && m > 0.48 && m <= 0.5001, 'max ' + m);
+  });
+  await test('audio: WAV header + PCM samples', async () => {
+    const src = tone(0.1, 0.25, 440, 44100, 2);
+    const blob = AudioTools.wav(src);
+    eq(blob.type, 'audio/wav');
+    eq(blob.size, 44 + 4410 * 2 * 2);
+    const dv = new DataView(await blob.arrayBuffer());
+    const str = (o, n) => String.fromCharCode(...[...Array(n)].map((_, i) => dv.getUint8(o + i)));
+    eq(str(0, 4), 'RIFF'); eq(str(8, 4), 'WAVE'); eq(str(36, 4), 'data');
+    eq(dv.getUint16(22, true), 2); eq(dv.getUint32(24, true), 44100); eq(dv.getUint16(34, true), 16);
+    eq(dv.getUint32(40, true), 4410 * 2 * 2);
+    eq(dv.getInt16(44, true), 0);
+    near(dv.getInt16(46, true), 0, 1, 'frame 0 right channel');
+    const expect = Math.round(Math.sin(2 * Math.PI * 440 / 44100) * 0.25 * 32767);
+    near(dv.getInt16(48, true), expect, 2, 'frame 1 left sample');
+    const expectR = Math.round(Math.sin(2 * Math.PI * 550 / 44100) * 0.25 * 32767);
+    near(dv.getInt16(50, true), expectR, 2, 'frame 1 right sample');
+  });
+  await test('audio: decode WAV + MP3 encode roundtrip', async () => {
+    const wavBlob = AudioTools.wav(tone(0.15, 0.3, 440, 44100, 1));
+    const dec = await AudioTools.decode(wavBlob);
+    near(dec.duration, 0.15, 0.02, 'decoded wav duration');
+    eq(dec.numberOfChannels, 1);
+    const mp3 = await AudioTools.encode(dec, 'mp3', 64);
+    eq(mp3.type, 'audio/mpeg');
+    ok(mp3.size > 300, 'mp3 size ' + mp3.size);
+    const back = await AudioTools.decode(mp3);
+    ok(back.duration > 0.05 && back.duration < 0.4, 'mp3 decoded duration ' + back.duration);
+    ok(back.numberOfChannels <= 2);
+    const viaEncode = await AudioTools.encode(dec, 'wav');
+    eq(viaEncode.type, 'audio/wav');
+  });
+  await test('audio: encode of invalid data throws', async () => {
+    await throwsAsync(async () => AudioTools.decode(new Uint8Array([1, 2, 3, 4, 5])), /cannot decode/);
+    await throwsAsync(async () => AudioTools.concat([]), /add at least one/);
+  });
+  await test('audio: concat same rate joins exactly', async () => {
+    const a = tone(0.1, 0.2, 330, 22050, 1), b = tone(0.1, 0.3, 440, 22050, 1);
+    const c = await AudioTools.concat([a, b]);
+    eq(c.sampleRate, 22050); eq(c.numberOfChannels, 1); eq(c.length, 4410);
+    eq(c.getChannelData(0)[0], a.getChannelData(0)[0]);
+    eq(c.getChannelData(0)[2205 + 5], b.getChannelData(0)[5]);
+  });
+  await test('audio: resample doubles length, concat upgrades rate/channels', async () => {
+    const r = await AudioTools.resample(tone(0.2, 0.2, 440, 22050, 1), 44100);
+    eq(r.sampleRate, 44100); eq(r.length, 8820);
+    const a = tone(0.2, 0.3, 330, 22050, 1), b = tone(0.1, 0.3, 440, 44100, 2);
+    const c = await AudioTools.concat([a, b]);
+    eq(c.sampleRate, 44100); eq(c.numberOfChannels, 2);
+    eq(c.length, 8820 + 4410);
+    near(c.getChannelData(1)[8820 + 1000], b.getChannelData(1)[1000], 1e-6, 'stereo right channel second segment');
+  });
+  await test('audio: session context free after runs', async () => {
+    // 2x check: repeated decode works (AudioContext closed each time)
+    const d = await AudioTools.decode(AudioTools.wav(tone(0.05, 0.1, 220, 8000, 1)));
+    ok(d.duration > 0 && d.duration < 0.1);
+  });
+
+  state.done = true;
+  document.getElementById('summary').textContent = `Wave 2 tests: ${state.pass} pass / ${state.fail} fail`;
+  document.title = `${state.fail ? 'FAIL' : 'PASS'} ${state.pass} / ${state.fail} — Wave 2 tests`;
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vythios — Recorder</title>
+<meta name="theme-color" content="#0b0d0e">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/tool.css">
+<style>
+  main { display: flex; flex-direction: column; gap: 14px; }
+  .recgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; align-items: start; }
+  #micstat, #camstat, #scrstat { margin: 10px 0 0; font-size: 12.5px; }
+  .timer { font-family: var(--mono); font-size: 13px; color: var(--accent); min-width: 38px; font-variant-numeric: tabular-nums; }
+  .media { width: 100%; max-height: 230px; border-radius: 8px; border: 1px solid var(--line); background: #000; display: block; margin-top: 10px; object-fit: contain; }
+  .result audio { width: 100%; }
+  .result video { max-width: 100%; max-height: 240px; border-radius: 8px; border: 1px solid var(--line); background: #000; display: block; }
+  .result a.btn { align-self: flex-start; }
+</style>
+</head>
+<body>
+
+<header>
+  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
+  <div>
+    <h1>Vythios<span>.</span> Recorder</h1>
+    <p>Microphone to WAV/MP3, webcam snapshots and screen recordings to WebM — captured locally.</p>
+  </div>
+  <nav class="seg" aria-label="Sections">
+    <a href="index.html">Tools</a>
+    <a href="convert.html">Convert</a>
+    <a href="editor.html">PDF editor</a>
+  </nav>
+</header>
+
+<main>
+  <div class="recgrid">
+    <section class="card">
+      <h2>Microphone</h2>
+      <div class="row">
+        <button id="micstart" class="primary" type="button">Start recording</button>
+        <span id="mictime" class="timer" aria-live="off">0:00</span>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label class="field">Save as
+          <select id="micfmt" aria-label="Microphone output format">
+            <option value="wav">WAV (16-bit PCM)</option>
+            <option value="mp3">MP3</option>
+          </select>
+        </label>
+        <label class="field hidden" id="mickbpswrap">Bitrate
+          <select id="mickbps" aria-label="Microphone MP3 bitrate">
+            <option value="64">64 kbps</option><option value="96">96 kbps</option>
+            <option value="128" selected>128 kbps</option><option value="192">192 kbps</option>
+            <option value="256">256 kbps</option><option value="320">320 kbps</option>
+          </select>
+        </label>
+      </div>
+      <div class="result" id="micres"></div>
+      <p class="muted" id="micstat" style="margin:10px 0 0">Records from your microphone in this tab, then converts to WAV or MP3 locally. Nothing is uploaded.</p>
+    </section>
+
+    <section class="card">
+      <h2>Camera snapshot</h2>
+      <div class="row">
+        <button id="camstart" class="primary" type="button">Start camera</button>
+        <button id="camshot" type="button" disabled>Capture photo</button>
+        <span class="grow"></span>
+        <label class="field">Format
+          <select id="camfmt" aria-label="Snapshot format">
+            <option value="png">PNG</option>
+            <option value="jpg">JPEG</option>
+          </select>
+        </label>
+      </div>
+      <video id="camv" class="media" muted autoplay playsinline aria-label="Camera preview"></video>
+      <div class="result" id="camres"></div>
+      <p class="muted" id="camstat" style="margin:10px 0 0">Uses your webcam for a live preview; Capture saves the current frame as PNG or JPEG.</p>
+    </section>
+
+    <section class="card">
+      <h2>Screen recording</h2>
+      <div class="row">
+        <button id="scrstart" class="primary" type="button">Start screen share</button>
+        <button id="scrrec" type="button" disabled>Record</button>
+        <span id="scrtime" class="timer" aria-live="off">0:00</span>
+      </div>
+      <video id="scrv" class="media" muted autoplay playsinline aria-label="Screen preview"></video>
+      <div class="result" id="scrres"></div>
+      <p class="muted" id="scrstat" style="margin:10px 0 0">Share a tab, window or display, press Record, then Stop recording. Output is WebM (video only) and keeps recording when you stop sharing via the browser bar.</p>
+    </section>
+  </div>
+</main>
+
+<footer>
+  Recording uses <code>getUserMedia</code> / <code>getDisplayMedia</code> + MediaRecorder (needs https or localhost and your permission); audio is re-encoded by <code>audiotools.js</code>. Streams are stopped when you leave this page.
+</footer>
+
+<script src="assets/cdn.js"></script>
+<script src="audiotools.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const fmtSize = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(2)} MB`;
+  const stamp = () => {
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  };
+  const setStat = (el, text, cls = 'muted') => { el.textContent = text; el.className = cls; };
+  const errText = e => {
+    const n = e && e.name || '';
+    if (n === 'NotAllowedError' || n === 'SecurityError') return 'permission denied — allow access in your browser';
+    if (n === 'NotFoundError' || n === 'DevicesNotFoundError') return 'no matching device found';
+    if (n === 'NotReadableError' || n === 'TrackStartError') return 'device is busy or could not start';
+    if (n === 'OverconstrainedError') return 'the requested device is not available';
+    if (n === 'AbortError') return 'cancelled or aborted';
+    return (e && e.message) || n || String(e);
+  };
+  const unsupported = 'not supported in this browser (needs a modern browser and https or localhost)';
+  const stopTracks = stream => { if (stream) stream.getTracks().forEach(t => { try { t.stop(); } catch { /* noop */ } }); };
+  const clock = t0 => { const s = Math.max(0, (performance.now() - t0) / 1000); return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
+  let leaving = false;
+  window.addEventListener('pagehide', () => {
+    leaving = true;
+    stopTracks(micStream); stopTracks(camStream); stopTracks(scrStream);
+  });
+
+  // ================= MICROPHONE =================
+  let micStream = null, micRec = null, micChunks = [], micTimer = 0, micT0 = 0, micBusy = false, micUrl = null;
+  const micBtn = $('micstart'), micStat = $('micstat'), micTime = $('mictime'), micRes = $('micres');
+  function toggleMicKbps() { $('mickbpswrap').classList.toggle('hidden', $('micfmt').value !== 'mp3'); }
+  $('micfmt').addEventListener('change', toggleMicKbps);
+  toggleMicKbps();
+  function micIdle(label) {
+    micBtn.disabled = false; micBtn.textContent = label || 'Start recording';
+    $('micfmt').disabled = false; $('mickbps').disabled = false;
+  }
+  async function micFinish(blob) {
+    micBusy = true; micBtn.disabled = true; micBtn.textContent = 'Encoding…';
+    setStat(micStat, 'Encoding to ' + $('micfmt').value.toUpperCase() + '…');
+    try {
+      const buf = await AudioTools.decode(blob);
+      const fmt = $('micfmt').value;
+      const out = await AudioTools.encode(buf, fmt, +$('mickbps').value);
+      if (micUrl) URL.revokeObjectURL(micUrl);
+      micUrl = URL.createObjectURL(out);
+      const name = `recording-${stamp()}.${fmt}`;
+      micRes.textContent = '';
+      const audio = document.createElement('audio'); audio.controls = true; audio.src = micUrl;
+      const a = document.createElement('a'); a.className = 'btn primary'; a.href = micUrl; a.download = name; a.textContent = `Download ${name}`;
+      micRes.append(audio, a);
+      setStat(micStat, `Done · ${buf.duration.toFixed(2)} s · ${fmt.toUpperCase()} · ${fmtSize(out.size)}`, 'ok');
+    } catch (e) {
+      setStat(micStat, 'Could not encode the recording: ' + errText(e), 'err');
+    } finally {
+      micBusy = false;
+      if (!leaving) micIdle();
+    }
+  }
+  micBtn.addEventListener('click', async () => {
+    if (micBusy) return;
+    if (micRec && micRec.state !== 'inactive') {
+      micBtn.disabled = true; micBtn.textContent = 'Finishing…';
+      try { micRec.stop(); } catch (e) { micRec = null; micIdle(); setStat(micStat, 'Could not stop recording: ' + errText(e), 'err'); }
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setStat(micStat, 'Microphone recording is ' + unsupported + '.', 'err'); return;
+    }
+    micBtn.disabled = true;
+    setStat(micStat, 'Waiting for microphone permission…');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (leaving) { stopTracks(stream); return; }
+      micStream = stream;
+      const preferred = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+      const mime = preferred.find(m => MediaRecorder.isTypeSupported(m)) || '';
+      let rec;
+      try { rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); }
+      catch (e) { stopTracks(stream); micStream = null; throw e; }
+      micRec = rec; micChunks = [];
+      rec.ondataavailable = e => { if (e.data && e.data.size) micChunks.push(e.data); };
+      rec.onstop = () => {
+        clearInterval(micTimer); micTimer = 0;
+        stopTracks(micStream); micStream = null;
+        const blob = new Blob(micChunks, { type: mime || 'application/octet-stream' });
+        micChunks = []; micRec = null;
+        if (leaving) return;
+        if (!blob.size) { setStat(micStat, 'Nothing was recorded.', 'err'); micIdle(); return; }
+        micFinish(blob);
+      };
+      rec.onerror = e => {
+        clearInterval(micTimer); micTimer = 0; stopTracks(micStream); micStream = null; micRec = null;
+        if (leaving) return;
+        setStat(micStat, 'Recorder error: ' + errText(e && e.error || e), 'err'); micIdle();
+      };
+      rec.start();
+      micT0 = performance.now(); micTime.textContent = '0:00';
+      micTimer = setInterval(() => { micTime.textContent = clock(micT0); }, 200);
+      micBtn.disabled = false; micBtn.textContent = 'Stop recording';
+      $('micfmt').disabled = true; $('mickbps').disabled = true;
+      setStat(micStat, 'Recording from microphone… press Stop recording when done.', 'muted');
+    } catch (e) {
+      stopTracks(micStream); micStream = null; micRec = null;
+      micIdle();
+      setStat(micStat, 'Could not start microphone: ' + errText(e), 'err');
+    }
+  });
+
+  // ================= CAMERA =================
+  let camStream = null, camUrl = null;
+  const camV = $('camv'), camBtn = $('camstart'), camShot = $('camshot'), camStat = $('camstat'), camRes = $('camres');
+  function camStop() {
+    stopTracks(camStream); camStream = null;
+    camV.srcObject = null;
+    camBtn.textContent = 'Start camera'; camShot.disabled = true;
+    setStat(camStat, 'Camera off.');
+  }
+  camBtn.addEventListener('click', async () => {
+    if (camStream) { camStop(); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStat(camStat, 'Camera access is ' + unsupported + '.', 'err'); return;
+    }
+    camBtn.disabled = true;
+    setStat(camStat, 'Waiting for camera permission…');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false,
+      });
+      if (leaving) { stopTracks(stream); return; }
+      camStream = stream;
+      camV.srcObject = stream;
+      try { await camV.play(); } catch { /* autoplay handles it */ }
+      camBtn.disabled = false; camBtn.textContent = 'Stop camera'; camShot.disabled = false;
+      setStat(camStat, 'Camera on — press Capture photo to save the current frame.', 'muted');
+    } catch (e) {
+      stopTracks(camStream); camStream = null; camV.srcObject = null;
+      camBtn.disabled = false; camBtn.textContent = 'Start camera'; camShot.disabled = true;
+      setStat(camStat, 'Could not start camera: ' + errText(e), 'err');
+    }
+  });
+  camShot.addEventListener('click', async () => {
+    if (!camStream) return;
+    const w = camV.videoWidth, h = camV.videoHeight;
+    if (!w || !h) { setStat(camStat, 'Camera frame is not ready yet — wait a second and try again.', 'err'); return; }
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').drawImage(camV, 0, 0, w, h);
+    const fmt = $('camfmt').value, mime = fmt === 'png' ? 'image/png' : 'image/jpeg';
+    try {
+      const blob = await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('image encoding failed')), mime, 0.92));
+      if (camUrl) URL.revokeObjectURL(camUrl);
+      camUrl = URL.createObjectURL(blob);
+      const name = `camera-${stamp()}.${fmt}`;
+      camRes.textContent = '';
+      const img = document.createElement('img'); img.src = camUrl; img.alt = 'Captured frame';
+      const a = document.createElement('a'); a.className = 'btn primary'; a.href = camUrl; a.download = name; a.textContent = `Download ${name}`;
+      camRes.append(img, a);
+      setStat(camStat, `Captured ${w}×${h} · ${fmt.toUpperCase()} · ${fmtSize(blob.size)}`, 'ok');
+    } catch (e) {
+      setStat(camStat, 'Capture failed: ' + errText(e), 'err');
+    }
+  });
+
+  // ================= SCREEN =================
+  let scrStream = null, scrRec = null, scrTimer = 0, scrT0 = 0, scrUrl = null;
+  const scrV = $('scrv'), scrStart = $('scrstart'), scrRecBtn = $('scrrec'), scrStat = $('scrstat'), scrRes = $('scrres'), scrTime = $('scrtime');
+  function endShare() {
+    const stream = scrStream;
+    if (!stream) return;
+    const wasRec = !!(scrRec && scrRec.state !== 'inactive');
+    scrStream = null;
+    if (wasRec) { try { scrRec.stop(); } catch { scrRec = null; } }
+    stopTracks(stream);
+    scrV.srcObject = null;
+    scrStart.disabled = false; scrStart.textContent = 'Start screen share';
+    scrRecBtn.disabled = true; scrRecBtn.textContent = 'Record';
+    clearInterval(scrTimer); scrTimer = 0;
+    scrTime.textContent = '0:00';
+    if (!wasRec) setStat(scrStat, 'Screen share stopped.', 'muted');
+  }
+  scrStart.addEventListener('click', async () => {
+    if (scrStream) { endShare(); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      setStat(scrStat, 'Screen recording is ' + unsupported + '.', 'err'); return;
+    }
+    if (typeof MediaRecorder === 'undefined') {
+      setStat(scrStat, 'Screen recording is ' + unsupported + '.', 'err'); return;
+    }
+    scrStart.disabled = true;
+    setStat(scrStat, 'Choose what to share in the browser prompt…');
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      if (leaving) { stopTracks(stream); return; }
+      scrStream = stream;
+      const track = stream.getVideoTracks()[0];
+      if (track) track.addEventListener('ended', () => { if (scrStream === stream) endShare(); });
+      scrV.srcObject = stream;
+      try { await scrV.play(); } catch { /* autoplay handles it */ }
+      scrStart.disabled = false; scrStart.textContent = 'Stop sharing';
+      scrRecBtn.disabled = false;
+      scrTime.textContent = '0:00';
+      setStat(scrStat, 'Screen shared — press Record, then Stop recording when done.', 'muted');
+    } catch (e) {
+      scrStart.disabled = false; scrStart.textContent = 'Start screen share';
+      setStat(scrStat, (e && e.name === 'NotAllowedError') ? 'Screen share was cancelled or denied.' : 'Could not start screen share: ' + errText(e), 'err');
+    }
+  });
+  scrRecBtn.addEventListener('click', () => {
+    if (!scrStream) return;
+    if (scrRec && scrRec.state !== 'inactive') {
+      scrRecBtn.disabled = true; scrRecBtn.textContent = 'Finishing…';
+      try { scrRec.stop(); } catch (e) { scrRec = null; scrRecBtn.disabled = !scrStream; scrRecBtn.textContent = 'Record'; setStat(scrStat, 'Could not stop recording: ' + errText(e), 'err'); }
+      return;
+    }
+    const mimes = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+    const mime = mimes.find(m => MediaRecorder.isTypeSupported(m)) || '';
+    let rec;
+    try { rec = new MediaRecorder(scrStream, mime ? { mimeType: mime } : undefined); }
+    catch (e) { setStat(scrStat, 'Could not record: ' + errText(e), 'err'); return; }
+    const chunks = [];
+    scrRec = rec;
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      clearInterval(scrTimer); scrTimer = 0;
+      const secs = Math.max(0, (performance.now() - scrT0) / 1000);
+      const blob = new Blob(chunks, { type: mime || 'video/webm' });
+      scrRec = null;
+      if (leaving) return;
+      scrRecBtn.textContent = 'Record';
+      scrRecBtn.disabled = !scrStream;
+      if (!blob.size) { setStat(scrStat, 'Nothing was recorded.', 'err'); return; }
+      if (scrUrl) URL.revokeObjectURL(scrUrl);
+      scrUrl = URL.createObjectURL(blob);
+      const name = `screen-${stamp()}.webm`;
+      scrRes.textContent = '';
+      const v = document.createElement('video'); v.controls = true; v.playsInline = true; v.src = scrUrl;
+      const a = document.createElement('a'); a.className = 'btn primary'; a.href = scrUrl; a.download = name; a.textContent = `Download ${name}`;
+      scrRes.append(v, a);
+      setStat(scrStat, `Recorded ${secs.toFixed(1)} s → WebM${scrStream ? '' : ' · share ended'} · ${fmtSize(blob.size)}`, 'ok');
+    };
+    rec.onerror = e => {
+      clearInterval(scrTimer); scrTimer = 0; scrRec = null;
+      if (leaving) return;
+      scrRecBtn.textContent = 'Record'; scrRecBtn.disabled = !scrStream;
+      setStat(scrStat, 'Recorder error: ' + errText(e && e.error || e), 'err');
+    };
+    try {
+      rec.start();
+      scrT0 = performance.now(); scrTime.textContent = '0:00';
+      scrTimer = setInterval(() => { scrTime.textContent = clock(scrT0); }, 200);
+      scrRecBtn.textContent = 'Stop recording';
+      setStat(scrStat, 'Recording screen…', 'muted');
+    } catch (e) {
+      scrRec = null; scrRecBtn.disabled = false; scrRecBtn.textContent = 'Record';
+      setStat(scrStat, 'Could not start recording: ' + errText(e), 'err');
+    }
+  });
+})();
+</script>
+</body>
+</html>
