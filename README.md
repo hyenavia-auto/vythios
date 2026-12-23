@@ -1,7 +1,21 @@
-# Vythios — file converter in the browser
+# Vythios — browser toolbox
 
-Static web app. Zero npm dependencies, zero backend, zero upload: every conversion runs in your browser.
+Static web app. Zero npm dependencies, zero backend, zero upload: every tool runs in your browser.
 https://hyenavia-auto.github.io/vythios/
+
+The home page (`index.html`) is a searchable hub. The converter now lives at `convert.html`.
+
+| Page | What it does |
+|---|---|
+| `index.html` | Tool hub: grid, search, category filters |
+| `convert.html` | Converter + image compress (formats below) |
+| `editor.html` | PDF editor |
+| `imagetools.html` | Resize, crop, rotate, flip, EXIF, strip, palette, base64, favicon pack |
+| `texttools.html` | JSON/CSV, Base64, URL, SHA-256, UUID, password, case, counts |
+| `qr.html` | Generate (text/URL/Wi-Fi/vCard) and scan QR codes |
+| `ziptool.html` | Create ZIP archives and extract existing ones |
+| `cpp.html` | C++ → Windows .exe via GitHub Actions (needs your own PAT) |
+
 
 ## Formats
 
@@ -44,14 +58,16 @@ https://hyenavia-auto.github.io/vythios/
   and must match a pinned SHA-256. Slow on a 2-core machine (~1.5 min for a 5 s clip). Re-encoding video
   (→ MP4/WebM) is deliberately not offered: the x264/VP8 encoders in the single-thread wasm build exhaust
   the tab's memory.
-- Third-party code: pdf.js, pdf-lib and lamejs are pinned and served from `assets/vendor/` (same origin, no
-  CDN in the trust path). The only remaining CDN download is the 30 MB ffmpeg core for video; its bytes are
-  checked against a pinned SHA-256 before they are executed, and it is deliberately left out of the service
-  worker cache. Everything else works offline: `sw.js` precaches the shell, and the vendored libraries are
-  cached on first use, so the whole app — including the PDF editor — reopens with the network off.
+- Third-party code: pdf.js, pdf-lib, lamejs, qrcode-generator (MIT) and jsQR (Apache-2.0) are pinned and
+  served from `assets/vendor/` (same origin, no CDN in the trust path). The only remaining CDN download is
+  the 30 MB ffmpeg core for video; its bytes are checked against a pinned SHA-256 before they are executed,
+  and it is deliberately left out of the service worker cache. Everything else works offline: `sw.js`
+  precaches the shell, and the vendored libraries are cached on first use, so the whole app — including the
+  PDF editor and tool pages — reopens with the network off.
 - **Download all** bundles the finished files into a single `.zip` (store, no compression) instead of
   triggering one download prompt per file.
-- Not supported: PPTX, ZIP input, OCR, HEIC, AVIF encoding, video re-encoding.
+- Not supported: PPTX, HEIC, OCR, AVIF encoding, video re-encoding. The converter itself does not take ZIP
+  input — use the ZIP tool to extract one.
 
 ## PDF editor (`editor.html`)
 
@@ -76,13 +92,56 @@ neighbours and a shorter one leaves the covered box visible on a coloured backgr
 and turns text into an image (a small text PDF can grow), no OCR, and page thumbnails are capped at 110 px
 wide on phones.
 
+## Tool pages (Wave 1)
+
+All five pages share `assets/tool.css` and each core is standalone (`texttools.js`, `imagetools.js`,
+`qr.js`, plus `assets/zip.js` which now owns both `zipStore` and `unzipAll`). No uploads, no accounts.
+
+- **Text toolkit** (`texttools.html`): JSON pretty/minify/validate, JSON ⇄ CSV (first row is the header,
+  top-level array of objects; RFC 4180-style quotes, commas and newlines handled; values become strings),
+  Base64 UTF-8 encode/decode, Base64URL encode, URL encode/decode, SHA-256 hex (WebCrypto; needs https or
+  localhost), UUID v4, passwords (4–256 chars, optional symbols, one char from each active set), case
+  conversions (upper, lower, title, sentence, camel, Pascal, snake, kebab), live char/word/line/byte count.
+  No JSON5/comments, no streaming for multi-megabyte inputs.
+- **Image toolkit** (`imagetools.html`): crop (free X/Y/W/H fields or centered 1:1, 4:3, 16:9, 3:4, 9:16
+  presets) → rotate 0/90/180/270 and flip → resize (blank = original, optional keep-ratio) → PNG/JPG/WebP.
+  EXIF viewer reads JPEG APP1 only (make, model, lens, software, dates, orientation, exposure, aperture, ISO,
+  focal length, GPS) — PNG/WebP are reported as having none. **Strip metadata** re-encodes the pixels via
+  canvas, so EXIF/GPS is dropped and EXIF orientation is baked into the dimensions (other lossless metadata
+  such as PNG text chunks is also gone; the re-encode is lossy for JPG/WebP). Favicon pack returns a ZIP with
+  `favicon.ico` (PNG entries 16/32/48/64), `favicon-16.png`, `favicon-32.png`, `apple-touch-icon.png` (180),
+  `icon-192.png`, `icon-512.png` and a minimal `site.webmanifest`; non-square images are letterboxed on a
+  transparent square. Palette: top 6 colours from a 4-bit-per-channel histogram of a 96×96 downsample, with
+  share %. Base64 outputs a `data:` URL for the original bytes (no re-encode). Formats the browser cannot
+  decode (HEIC, etc.) are rejected; very large images are bounded only by canvas memory.
+- **QR tool** (`qr.html`): generates PNG (4/8/12/16 px modules, ECC L/M/Q/H) and SVG from plain text, URL
+  (adds `https://` when the scheme is missing), Wi-Fi credentials (`WIFI:` string, escaping `\ ; , : "` and
+  `H:true` for hidden networks) or vCard 3.0 contacts. Scans via the native `BarcodeDetector` when the
+  browser has it, otherwise the bundled jsQR; accepts drag-picked images and live camera frames (camera
+  needs permission and a secure context, and stops automatically when a code is found). Black-on-white only,
+  no logo embedding; very dense payloads simply produce bigger QR versions, up to the generator's limit.
+- **ZIP tool** (`ziptool.html`): creates archives from picked files — store-only (no compression), flat
+  filenames with `(2)` suffixes on collisions — and extracts existing ZIPs (store and deflate via
+  DecompressionStream) showing each entry with a download button, base filename only. Encrypted ZIPs,
+  ZIP64 (>4 GB or >65,535 entries) and split archives are not supported; extraction is in memory, so very
+  large archives are limited by available RAM.
+
+### Roadmap (locked waves)
+
+Wave 2: PDF suite (merge/split/rotate/delete/reorder, page numbers, watermark, true redaction, images →
+one PDF), audio toolkit (waveform, region trim, merge, normalize), recorder (mic → WAV/MP3, webcam → PNG/JPG,
+screen → WebM). Wave 3: OCR (Tesseract WASM), video trim/frame via ffmpeg, TTS (Web Speech API), diff
+viewer. Deliberately out of scope for all waves: accounts/cloud, exchange rates, AI APIs, any backend.
+
 ## Run locally
 
 ```bash
 python -m http.server 8080     # http://localhost:8080
 ```
 
-`selftest.html` runs 49 assertions in the browser; open it and the tab title reports `PASS n` / `FAIL n`.
-`editortest.html` runs 27 more for the PDF editor core (page ops, blanks, marks, forms, numbers, watermark,
-text, replace, compress, split, merge).
+`selftest.html` runs 58 assertions for the converter core in the browser; open it and the tab title reports
+`PASS n` / `FAIL n`. `editortest.html` runs 27 more for the PDF editor core (page ops, blanks, marks, forms,
+numbers, watermark, text, replace, compress, split, merge). `toolstest.html` runs 37 assertions for the
+Wave 1 core files (text toolkit, image toolkit incl. EXIF strip + palette + favicon pack, ZIP deflate
+extract, QR encode → decode roundtrip).
 Video tests are opt-in because they download the ffmpeg core: `selftest.html?ffmpeg` (needs `_t/sample.mp4`).

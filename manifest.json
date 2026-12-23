@@ -1,7 +1,7 @@
 {
-  "name": "Vythios — file converter in the browser",
+  "name": "Vythios — browser toolbox",
   "short_name": "Vythios",
-  "description": "Convert images, audio, video, PDF, Word, Excel, data and subtitles in your browser. No upload.",
+  "description": "Free browser tools: convert and compress files, PDF editor, image toolkit, text tools, QR, ZIP. No upload, no account.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

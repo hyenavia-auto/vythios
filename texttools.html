@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vythios — Text toolkit</title>
+<meta name="theme-color" content="#0b0d0e">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/tool.css">
+<style>
+  #in, #out { min-height: 170px; }
+  #stats { font-size: 12px; color: var(--dim); margin-top: 6px; font-variant-numeric: tabular-nums; }
+  #status { font-size: 12.5px; min-height: 18px; }
+  .gen { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+  #plen { width: 76px; }
+  #pwout { flex: 1 1 180px; font-family: var(--mono); }
+</style>
+</head>
+<body>
+
+<header>
+  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
+  <div>
+    <h1>Vythios<span>.</span> Text toolkit</h1>
+    <p>JSON, CSV, Base64, URL, SHA-256, UUID, passwords and case — all local.</p>
+  </div>
+  <nav class="seg" aria-label="Sections">
+    <a href="index.html">Tools</a>
+    <a href="convert.html">Convert</a>
+    <a href="editor.html">PDF editor</a>
+  </nav>
+</header>
+
+<main style="display:flex;flex-direction:column;gap:14px">
+  <section class="card">
+    <h2>Input</h2>
+    <textarea id="in" spellcheck="false" placeholder="Paste or type text here…" aria-label="Input text"></textarea>
+    <div id="stats" aria-live="polite"></div>
+  </section>
+
+  <section class="card">
+    <h2>Operation</h2>
+    <div class="row">
+      <select id="op" class="grow" aria-label="Operation">
+        <optgroup label="JSON / CSV">
+          <option value="json-pretty">JSON — pretty print</option>
+          <option value="json-min">JSON — minify</option>
+          <option value="json-validate">JSON — validate</option>
+          <option value="json-to-csv">JSON → CSV</option>
+          <option value="csv-to-json">CSV → JSON</option>
+        </optgroup>
+        <optgroup label="Encode / decode">
+          <option value="base64-encode">Base64 encode (UTF-8)</option>
+          <option value="base64-decode">Base64 decode → text</option>
+          <option value="base64url-encode">Base64URL encode</option>
+          <option value="url-encode">URL encode (component)</option>
+          <option value="url-decode">URL decode</option>
+        </optgroup>
+        <optgroup label="Hash">
+          <option value="sha256">SHA-256 (hex)</option>
+        </optgroup>
+        <optgroup label="Case">
+          <option value="case-upper">UPPER CASE</option>
+          <option value="case-lower">lower case</option>
+          <option value="case-title">Title Case</option>
+          <option value="case-sentence">Sentence case</option>
+          <option value="case-camel">camelCase</option>
+          <option value="case-pascal">PascalCase</option>
+          <option value="case-snake">snake_case</option>
+          <option value="case-kebab">kebab-case</option>
+        </optgroup>
+      </select>
+      <button id="go" class="primary" type="button">Run</button>
+    </div>
+    <div class="gen">
+      <h2 style="margin-bottom:8px">Generate</h2>
+      <div class="row">
+        <button id="uuid" type="button">UUID v4</button>
+        <label for="plen" class="muted" style="margin-left:6px">Password</label>
+        <input id="plen" type="number" min="4" max="256" value="20" aria-label="Password length">
+        <label class="chk"><input id="psym" type="checkbox"> symbols</label>
+        <button id="pw" type="button">Password</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Output</h2>
+    <textarea id="out" readonly spellcheck="false" placeholder="Result appears here…" aria-label="Output text"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button id="copy" type="button" disabled>Copy</button>
+      <button id="dl" type="button" disabled>Download .txt</button>
+      <span id="status" class="muted" role="status"></span>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Runs entirely in this tab. Base64/URL use UTF-8; SHA-256 uses the browser's WebCrypto. Nothing is uploaded.
+</footer>
+
+<script src="texttools.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const inEl = $('in'), out = $('out'), op = $('op'), status = $('status');
+  let result = '';
+
+  function stats() {
+    const c = TextTools.count(inEl.value);
+    $('stats').textContent = `${c.chars} chars · ${c.words} words · ${c.lines} lines · ${c.bytes} bytes`;
+  }
+  function setResult(text, ok = true) {
+    result = text; out.value = text;
+    $('copy').disabled = $('dl').disabled = !text;
+    status.textContent = ok ? `Done · ${text.length} chars` : '';
+    status.className = ok ? 'ok' : 'err';
+  }
+  function fail(e) {
+    result = ''; out.value = '';
+    $('copy').disabled = $('dl').disabled = true;
+    status.textContent = (e && e.message) || String(e);
+    status.className = 'err';
+  }
+
+  async function run() {
+    status.textContent = 'Working…'; status.className = 'muted';
+    try {
+      let text = await TextTools.run(op.value, inEl.value);
+      if (op.value === 'json-validate') text = text; // valid message stays in output
+      setResult(text);
+    } catch (e) { fail(e); }
+  }
+
+  $('go').addEventListener('click', run);
+  inEl.addEventListener('input', stats);
+  inEl.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) run(); });
+  op.addEventListener('change', () => { status.textContent = ''; status.className = 'muted'; });
+
+  $('uuid').addEventListener('click', () => setResult(TextTools.uuid()));
+  $('pw').addEventListener('click', () => {
+    try { setResult(TextTools.password(+$('plen').value || 20, { symbols: $('psym').checked })); }
+    catch (e) { fail(e); }
+  });
+  $('copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(out.value); status.textContent = 'Copied'; status.className = 'ok'; }
+    catch { out.select(); status.textContent = 'Select + Ctrl+C to copy'; status.className = 'muted'; }
+  });
+  $('dl').addEventListener('click', () => {
+    const ext = op.value === 'json-to-csv' ? 'csv' : ['json-pretty','json-min','csv-to-json','json-validate'].includes(op.value) ? 'json' : 'txt';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([out.value], { type: 'text/plain' }));
+    a.download = `text-${op.value}.${ext}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  });
+  stats();
+})();
+</script>
+</body>
+</html>

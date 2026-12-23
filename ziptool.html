@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vythios — ZIP tool</title>
+<meta name="theme-color" content="#0b0d0e">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/tool.css">
+<style>
+  .flist { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .flist:empty { display: none; }
+  .flist li { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: rgba(9,12,14,.4); font-size: 12.5px; }
+  .flist .nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
+  .flist .sz { color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .flist button { min-height: 26px; padding: 2px 8px; font-size: 12px; }
+  #zname { width: 150px; }
+</style>
+</head>
+<body>
+
+<header>
+  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
+  <div>
+    <h1>Vythios<span>.</span> ZIP tool</h1>
+    <p>Pack files into a ZIP, or extract one — nothing is uploaded.</p>
+  </div>
+  <nav class="seg" aria-label="Sections">
+    <a href="index.html">Tools</a>
+    <a href="convert.html">Convert</a>
+    <a href="editor.html">PDF editor</a>
+  </nav>
+</header>
+
+<main style="display:flex;flex-direction:column;gap:14px">
+  <div class="grid2">
+    <section class="card">
+      <h2>Create ZIP</h2>
+      <div class="row">
+        <input id="zfiles" type="file" multiple aria-label="Choose files to pack">
+        <button id="zclear" type="button" disabled>Clear</button>
+      </div>
+      <ul id="zlist" class="flist" aria-live="polite"></ul>
+      <div class="row" style="margin-top:12px">
+        <label class="field">Archive name
+          <input id="zname" type="text" value="archive" maxlength="80" aria-label="Archive name">
+        </label>
+        <button id="zipgo" class="primary" type="button" disabled style="margin-left:auto">Download .zip</button>
+      </div>
+      <p class="muted" id="zstat" style="margin:10px 0 0">Choose one or more files. Entries are stored as-is (no compression), so the ZIP works anywhere and keeps each file's size.</p>
+    </section>
+
+    <section class="card">
+      <h2>Extract ZIP</h2>
+      <div class="row">
+        <input id="zfile" type="file" accept=".zip,application/zip,application/x-zip-compressed" aria-label="Choose a ZIP to extract">
+      </div>
+      <ul id="zout" class="flist" aria-live="polite"></ul>
+      <p class="muted" id="estat" style="margin:10px 0 0">Pick a .zip file to list and download its contents. Store and deflate entries are supported; encrypted ZIPs are not.</p>
+    </section>
+  </div>
+</main>
+
+<footer>
+  ZIP writing/reading is implemented in <code>assets/zip.js</code> and shared with the converter and PDF editor. Filenames keep their paths in the archive; downloads use the base filename only.
+</footer>
+
+<script src="assets/zip.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const fmt = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(2)} MB`;
+  let pack = [];
+
+  function renderPack() {
+    const ul = $('zlist'); ul.textContent = '';
+    for (const [i, it] of pack.entries()) {
+      const li = document.createElement('li');
+      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = it.name; nm.title = it.name;
+      const sz = document.createElement('span'); sz.className = 'sz'; sz.textContent = fmt(it.file.size);
+      const rm = document.createElement('button'); rm.type = 'button'; rm.textContent = 'Remove'; rm.setAttribute('aria-label', 'Remove ' + it.name);
+      rm.addEventListener('click', () => { pack.splice(i, 1); renderPack(); });
+      li.append(nm, sz, rm); ul.append(li);
+    }
+    const total = pack.reduce((a, b) => a + b.file.size, 0);
+    $('zipgo').disabled = !pack.length;
+    $('zclear').disabled = !pack.length;
+    $('zstat').textContent = pack.length
+      ? `${pack.length} file${pack.length > 1 ? 's' : ''} · ${fmt(total)} total`
+      : "Choose one or more files. Entries are stored as-is (no compression), so the ZIP works anywhere and keeps each file's size.";
+  }
+
+  $('zfiles').addEventListener('change', () => {
+    for (const f of $('zfiles').files) {
+      const taken = new Set(pack.map(p => p.name));
+      let name = f.name || 'file';
+      if (taken.has(name)) {
+        const i = name.lastIndexOf('.');
+        const root = i > 0 ? name.slice(0, i) : name, ext = i > 0 ? name.slice(i) : '';
+        let n = 2; while (taken.has(`${root} (${n})${ext}`)) n++;
+        name = `${root} (${n})${ext}`;
+      }
+      pack.push({ name, file: f });
+    }
+    $('zfiles').value = '';
+    renderPack();
+  });
+
+  $('zclear').addEventListener('click', () => { pack = []; $('zfiles').value = ''; renderPack(); });
+
+  $('zipgo').addEventListener('click', async () => {
+    if (!pack.length) return;
+    const btn = $('zipgo'), old = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Packing…';
+    try {
+      const entries = [];
+      for (const it of pack) entries.push({ name: it.name, data: new Uint8Array(await it.file.arrayBuffer()) });
+      const bytes = window.zipStore(entries);
+      const blob = new Blob([bytes], { type: 'application/zip' });
+      const base = ($('zname').value.trim() || 'archive').replace(/[\\/:*?"<>|]+/g, '_');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = base.toLowerCase().endsWith('.zip') ? base : base + '.zip';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      $('zstat').textContent = `Packed ${pack.length} file${pack.length > 1 ? 's' : ''} → ${a.download} · ${fmt(blob.size)}`;
+    } catch (e) {
+      $('zstat').textContent = 'Could not create ZIP: ' + (e.message || e);
+      $('zstat').className = 'err';
+      return;
+    } finally { btn.textContent = old; btn.disabled = !pack.length; }
+  });
+
+  $('zfile').addEventListener('change', async () => {
+    const f = $('zfile').files[0];
+    const out = $('zout'); out.textContent = '';
+    if (!f) return;
+    $('estat').className = 'muted'; $('estat').textContent = 'Reading…';
+    try {
+      const map = await window.unzipAll(new Uint8Array(await f.arrayBuffer()));
+      let shown = 0;
+      for (const [name, bytes] of map) {
+        if (name.endsWith('/')) continue;
+        const base = name.split(/[\\/]/).pop() || 'file';
+        const li = document.createElement('li');
+        const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = name; nm.title = name;
+        const sz = document.createElement('span'); sz.className = 'sz'; sz.textContent = fmt(bytes.length);
+        const dl = document.createElement('button'); dl.type = 'button'; dl.textContent = 'Download';
+        dl.addEventListener('click', () => {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([bytes]));
+          a.download = base;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        });
+        li.append(nm, sz, dl); out.append(li); shown++;
+      }
+      $('estat').textContent = shown ? `${shown} entr${shown === 1 ? 'y' : 'ies'} in ${f.name}` : 'This ZIP is empty.';
+    } catch (e) {
+      $('estat').textContent = (e.message || String(e)) + ' — only unencrypted ZIP archives are supported.';
+      $('estat').className = 'err';
+    }
+  });
+})();
+</script>
+</body>
+</html>

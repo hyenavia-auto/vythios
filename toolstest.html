@@ -1,0 +1,192 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>toolstest</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{background:#0b0d0e;color:#e9eef1;font:13px/1.5 ui-monospace,Consolas,monospace;padding:16px}pre{white-space:pre-wrap;word-break:break-word}</style>
+<pre id="log">loading…</pre>
+<script src="assets/zip.js"></script>
+<script src="texttools.js"></script>
+<script src="imagetools.js"></script>
+<script src="assets/vendor/qrcode.js"></script>
+<script src="assets/vendor/jsQR.js"></script>
+<script src="qr.js"></script>
+<script>
+const log = [], out = document.getElementById('log');
+let pass = 0, fail = 0;
+window.__toolstest = { pass: 0, fail: 0, log, done: false };
+const ok = (name, cond, extra = '') => {
+  (cond ? pass++ : fail++);
+  log.push(`${cond ? 'PASS' : 'FAIL'} ${name}${extra ? ' :: ' + extra : ''}`);
+  Object.assign(window.__toolstest, { pass, fail, log });
+  out.textContent = log.join('\n') + `\n\n${pass} pass / ${fail} fail`;
+};
+const bytesOf = async b => new Uint8Array(await b.arrayBuffer());
+const canvasBlob = (w, h, draw) => {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d')); return new Promise(r => c.toBlob(r, 'image/png'));
+};
+async function test(name, fn) {
+  try { const r = await fn(); if (r && r.msg) ok(name, r.pass, r.msg); }
+  catch (e) { ok(name, false, 'threw: ' + (e && e.message || e)); }
+}
+
+// ZIP dengan satu entri deflate-raw (method 8) — untuk uji inflate di unzipAll.
+async function deflatedZip(name, text) {
+  const nb = new TextEncoder().encode(name), raw = new TextEncoder().encode(text);
+  const comp = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+  const u16 = n => [n & 255, (n >> 8) & 255], u32 = n => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
+  const local = new Uint8Array([0x50,0x4b,0x03,0x04, 20,0, 0,0, 8,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, ...u16(nb.length), ...u16(0), ...nb, ...comp]);
+  const cdOff = local.length;
+  const cd = new Uint8Array([0x50,0x4b,0x01,0x02, 20,0, 20,0, 0,0, 8,0, 0,0,0,0, 0,0,0,0, ...u32(comp.length), ...u32(raw.length),
+    ...u16(nb.length), ...u16(0), ...u16(0), 0,0, 0,0, 0,0,0,0, ...u32(0), ...nb]);
+  const eocd = new Uint8Array([0x50,0x4b,0x05,0x06, 0,0, 0,0, 1,0, 1,0, ...u32(cd.length), ...u32(cdOff), 0,0]);
+  const outz = new Uint8Array(local.length + cd.length + eocd.length);
+  outz.set(local); outz.set(cd, local.length); outz.set(eocd, local.length + cd.length);
+  return outz;
+}
+
+(async () => {
+  // ---------- Text toolkit ----------
+  await test('text: json pretty', async () => ({ pass: (await TextTools.run('json-pretty', '{"a":1,"b":[2]}')).includes('\n  "a": 1') }));
+  await test('text: json minify', async () => ({ pass: (await TextTools.run('json-min', '{ "a" : [ 1, 2 ] }')) === '{"a":[1,2]}' }));
+  let bad = '';
+  try { await TextTools.run('json-validate', '{oops}'); } catch (e) { bad = e.message; }
+  ok('text: invalid json rejected', bad.includes('Invalid JSON'), bad);
+  ok('text: json validate ok', (await TextTools.run('json-validate', '{"a":1}')) === 'Valid JSON');
+  const csv = await TextTools.run('json-to-csv', JSON.stringify([{ n: 'a, b', v: 1 }, { n: 'c"d', v: 2 }]));
+  ok('text: json->csv escape', csv.includes('"a, b"') && csv.includes('""'), csv.split('\n')[1]);
+  const back = JSON.parse(await TextTools.run('csv-to-json', csv));
+  ok('text: csv->json roundtrip', back.length === 2 && back[0].n === 'a, b' && back[1].n === 'c"d', JSON.stringify(back));
+  const b64 = await TextTools.run('base64-encode', 'héllo ✓');
+  ok('text: base64 utf-8 roundtrip', b64 === 'aMOpbGxvIOKckw==' && (await TextTools.run('base64-decode', b64)) === 'héllo ✓', b64);
+  let b64err = '';
+  try { await TextTools.run('base64-decode', '!!!not-base64'); } catch (e) { b64err = e.message; }
+  ok('text: base64 invalid rejected', b64err.includes('invalid base64'), b64err);
+  ok('text: url roundtrip', (await TextTools.run('url-decode', await TextTools.run('url-encode', 'a b&c=d/ü'))) === 'a b&c=d/ü');
+  ok('text: sha256("abc")', (await TextTools.run('sha256', 'abc')) === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  ok('text: uuid v4 shape', /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(TextTools.uuid()), TextTools.uuid());
+  const pw = TextTools.password(24, { symbols: true });
+  ok('text: password len + charset', pw.length === 24 && /[a-z]/.test(pw) && /[A-Z]/.test(pw) && /[0-9]/.test(pw) && /[!@#$%^&*()\-_=+\[\]{};:,.?]/.test(pw), pw);
+  ok('text: case title', (await TextTools.run('case-title', 'hello world')) === 'Hello World');
+  ok('text: case camel/pascal', (await TextTools.run('case-camel', 'hello big world')) === 'helloBigWorld' && (await TextTools.run('case-pascal', 'hello big world')) === 'HelloBigWorld');
+  ok('text: case snake/kebab', (await TextTools.run('case-snake', 'Hello Big World')) === 'hello_big_world' && (await TextTools.run('case-kebab', 'Hello Big World')) === 'hello-big-world');
+  ok('text: sentence case', (await TextTools.run('case-sentence', 'HELLO WORLD. NEXT SENTENCE')) === 'Hello world. Next sentence', await TextTools.run('case-sentence', 'HELLO WORLD. NEXT SENTENCE'));
+  const cnt = TextTools.count('satu dua\n tiga');
+  ok('text: count', cnt.words === 3 && cnt.lines === 2 && cnt.chars === 14 && cnt.bytes === 14, JSON.stringify(cnt));
+
+  // ---------- Image toolkit ----------
+  const red = '#ff0000', blue = '#0000ff';
+  const fixture = await canvasBlob(200, 100, x => {
+    x.fillStyle = red; x.fillRect(0, 0, 100, 100);
+    x.fillStyle = blue; x.fillRect(100, 0, 100, 100);
+  });
+  const fFile = new File([fixture], 'two.png', { type: 'image/png' });
+
+  const inf = await ImageTools.info(fFile);
+  ok('image: info dims', inf.width === 200 && inf.height === 100, `${inf.width}x${inf.height}`);
+
+  const half = await ImageTools.transform(fFile, { width: 100 });
+  ok('image: resize keeps aspect', half.width === 100 && half.height === 50 && half.blob.type === 'image/png', `${half.width}x${half.height} ${half.blob.type}`);
+
+  const rot = await ImageTools.transform(fFile, { rotate: 90 });
+  ok('image: rotate 90 swaps dims', rot.width === 100 && rot.height === 200, `${rot.width}x${rot.height}`);
+
+  const jpgOut = await ImageTools.transform(fFile, { format: 'jpg', width: 50 });
+  ok('image: format jpg', jpgOut.blob.type === 'image/jpeg' && jpgOut.width === 50 && jpgOut.height === 25);
+
+  const cropped = await ImageTools.transform(fFile, { crop: { x: 100, y: 0, w: 100, h: 100 } });
+  const bmpC = await createImageBitmap(cropped.blob);
+  const pc = document.createElement('canvas'); pc.width = pc.height = 10;
+  const xc = pc.getContext('2d'); xc.drawImage(bmpC, 0, 0, 10, 10);
+  const px = xc.getImageData(5, 5, 1, 1).data;
+  ok('image: crop to right half = blue', cropped.width === 100 && px[2] > 200 && px[0] < 60, `rgb(${px[0]},${px[1]},${px[2]})`);
+
+  const flipped = await ImageTools.transform(fFile, { flipH: true });
+  const bmpF = await createImageBitmap(flipped.blob);
+  const pf = document.createElement('canvas'); pf.width = pf.height = 10;
+  const xf = pf.getContext('2d'); xf.drawImage(bmpF, 0, 0, 10, 10);
+  const pxL = xf.getImageData(1, 5, 1, 1).data, pxR = xf.getImageData(8, 5, 1, 1).data;
+  ok('image: flip horizontal swaps halves', pxL[2] > 200 && pxL[0] < 60 && pxR[0] > 200 && pxR[2] < 60,
+    `L rgb(${pxL[0]},${pxL[1]},${pxL[2]}) R rgb(${pxR[0]},${pxR[1]},${pxR[2]})`);
+
+  // JPEG dengan EXIF sintetis (Make=Acme, Orientation=6)
+  const plainJpg = new Uint8Array(await bytesOf(await new Promise(r => {
+    const c = document.createElement('canvas'); c.width = 20; c.height = 10;
+    c.getContext('2d').fillStyle = '#00ff00'; c.getContext('2d').fillRect(0, 0, 20, 10); c.toBlob(r, 'image/jpeg', 0.9);
+  })));
+  const tiff = [];
+  const t16 = n => tiff.push(n & 255, n >> 8), t32 = n => tiff.push(n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255);
+  tiff.push(0x49, 0x49); t16(42); t32(8); t16(2);
+  t16(0x010F); t16(2); t32(5); t32(38);       // Make ASCII "Acme\0" @38
+  t16(0x0112); t16(3); t32(1); t16(6); t16(0); // Orientation=6 inline
+  t32(0);
+  for (const ch of [65, 99, 109, 101, 0]) tiff.push(ch);
+  const app1 = [0xFF, 0xE1, ((2 + 6 + tiff.length) >> 8) & 255, (2 + 6 + tiff.length) & 255, 0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff];
+  const withExif = new Uint8Array([0xFF, 0xD8, ...app1, ...plainJpg.subarray(2)]);
+  const ex = await ImageTools.exif(withExif);
+  ok('image: exif parse make/orientation', ex && ex.make === 'Acme' && ex.orientation === 6, JSON.stringify(ex));
+  const stripped = await ImageTools.strip(new File([withExif], 'cam.jpg', { type: 'image/jpeg' }));
+  const exAfter = await ImageTools.exif(stripped.blob);
+  // orientation 6 (rotate 90) dibakar ke piksel oleh decoder: 20x10 -> 10x20
+  ok('image: strip removes exif', exAfter === null && stripped.blob.type === 'image/jpeg' && stripped.width * stripped.height === 200,
+    JSON.stringify(exAfter) + ` ${stripped.width}x${stripped.height}`);
+
+  // palette: 50% merah, 25% hijau, 25% biru
+  const bands = await canvasBlob(200, 100, x => {
+    x.fillStyle = '#ff0000'; x.fillRect(0, 0, 100, 100);
+    x.fillStyle = '#00ff00'; x.fillRect(100, 0, 50, 100);
+    x.fillStyle = '#0000ff'; x.fillRect(150, 0, 50, 100);
+  });
+  const pal = await ImageTools.palette(new File([bands], 'bands.png', { type: 'image/png' }), 6);
+  const top3 = pal.slice(0, 3);
+  ok('image: palette top colours', top3[0].hex === '#ff0000' && top3[1].hex === '#00ff00' && top3[2].hex === '#0000ff'
+    && Math.abs(top3[0].share - 50) < 3, top3.map(p => `${p.hex} ${p.share}%`).join(' '));
+
+  const durl = await ImageTools.toDataUrl(fFile);
+  ok('image: base64 data url', durl.startsWith('data:image/png;base64,iVBOR'), durl.slice(0, 40));
+
+  const favZip = await ImageTools.faviconPack(fFile);
+  const fav = await window.unzipAll(new Uint8Array(await favZip.arrayBuffer()));
+  const ico = fav.get('favicon.ico');
+  const icoOk = ico && ico[0] === 0 && ico[1] === 0 && ico[2] === 1 && ico[3] === 0 && (ico[4] | (ico[5] << 8)) === 4;
+  const icon512 = fav.get('icon-512.png');
+  const b512 = icon512 ? await createImageBitmap(new Blob([icon512], { type: 'image/png' })) : null;
+  ok('image: favicon pack zip', fav.has('site.webmanifest') && fav.has('favicon-16.png') && fav.has('apple-touch-icon.png') && icoOk
+    && b512 && b512.width === 512 && b512.height === 512, `${[...fav.keys()].length} files, ico ${ico ? ico.length + 'b' : 'missing'}`);
+
+  // ---------- ZIP tool ----------
+  await test('zip: deflated zip extract', async () => {
+    const map = await window.unzipAll(await deflatedZip('folder/hello.txt', 'halo dari deflate ' + 'x'.repeat(200)));
+    const got = new TextDecoder().decode(map.get('folder/hello.txt'));
+    ok('zip: deflate entry content', got === 'halo dari deflate ' + 'x'.repeat(200), got.slice(0, 30));
+    const map2 = await window.unzipAll(window.zipStore([{ name: 'a.txt', data: new TextEncoder().encode('satu') }, { name: 'b/c.bin', data: new Uint8Array([1, 2, 255]) }]));
+    ok('zip: store roundtrip', new TextDecoder().decode(map2.get('a.txt')) === 'satu' && map2.get('b/c.bin')[2] === 255, [...map2.keys()].join(','));
+    let zerr = '';
+    try { await window.unzipAll(new Uint8Array([1, 2, 3, 4])); } catch (e) { zerr = e.message; }
+    ok('zip: invalid archive rejected', zerr.includes('not a valid zip'), zerr);
+  });
+
+  // ---------- QR ----------
+  const grid = QRTools.matrix('hello vythios');
+  ok('qr: matrix square >=21', grid.length >= 21 && grid.every(r => r.length === grid.length), `${grid.length}x${grid.length}`);
+  ok('qr: finder corner dark', grid[0][0] === true && grid[0][6] === true && grid[6][6] === true && grid[7][7] === false && grid[0][7] === false);
+  const qrPng = await QRTools.png('hello vythios', { cell: 6 });
+  const dec = await QRTools.decode(qrPng);
+  ok('qr: encode -> decode roundtrip', dec.text === 'hello vythios', `${dec.text} via ${dec.via}`);
+  let noQr = '';
+  const blank = await canvasBlob(64, 64, x => { x.fillStyle = '#fff'; x.fillRect(0, 0, 64, 64); });
+  try { await QRTools.decode(new File([blank], 'blank.png', { type: 'image/png' })); } catch (e) { noQr = e.message; }
+  ok('qr: no code found = error', noQr.includes('no QR code found'), noQr);
+  ok('qr: wifi payload', QRTools.wifi({ ssid: 'My Net', pass: 'p;w', type: 'WPA' }) === 'WIFI:T:WPA;S:My Net;P:p\\;w;;', QRTools.wifi({ ssid: 'My Net', pass: 'p;w', type: 'WPA' }));
+  ok('qr: wifi open network', QRTools.wifi({ ssid: 'Cafe', pass: '', type: 'WPA' }) === 'WIFI:T:nopass;S:Cafe;;', QRTools.wifi({ ssid: 'Cafe' }));
+  const vc = QRTools.vcard({ name: 'Ada Lovelace', org: 'Analytical Engine', phone: '+62 812', email: 'ada@example.com' });
+  ok('qr: vcard fields', vc.startsWith('BEGIN:VCARD\r\nVERSION:3.0') && vc.includes('FN:Ada Lovelace') && vc.includes('ORG:Analytical Engine') && vc.endsWith('END:VCARD'), vc.split('\r\n').slice(2, 4).join(' | '));
+  ok('qr: svg output', QRTools.svg('hi').startsWith('<svg xmlns="http://www.w3.org/2000/svg"'));
+
+  window.__toolstest.done = true;
+  out.textContent = log.join('\n') + `\n\n${pass} pass / ${fail} fail`;
+})().catch(e => {
+  ok('UNCAUGHT', false, e && (e.stack || e.message) || String(e));
+  window.__toolstest.done = true;
+});
+</script>

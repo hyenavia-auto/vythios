@@ -1,9 +1,11 @@
 /* Service worker: shell cache-first, halaman network-first (biar update tidak tertahan).
    Yang sengaja TIDAK di-cache: core ffmpeg.wasm (~30 MB) dari CDN — byte-nya diverifikasi
    hash di konversi.js, jadi tidak perlu salinan lokal. */
-const V = 'vy4';
-const SHELL = ['./', 'index.html', 'editor.html', 'konversi.js', 'editor.js', 'assets/base.css',
-  'assets/cdn.js', 'assets/zip.js', 'assets/logo-80.png', 'assets/icon-32.png', 'manifest.json'];
+const V = 'vy5';
+const SHELL = ['./', 'index.html', 'convert.html', 'editor.html', 'texttools.html', 'imagetools.html',
+  'qr.html', 'ziptool.html', 'konversi.js', 'editor.js', 'texttools.js', 'imagetools.js', 'qr.js',
+  'assets/base.css', 'assets/tool.css', 'assets/cdn.js', 'assets/zip.js', 'assets/vendor/qrcode.js',
+  'assets/vendor/jsQR.js', 'assets/logo-80.png', 'assets/icon-32.png', 'manifest.json'];
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {

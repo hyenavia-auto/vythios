@@ -41,3 +41,34 @@ window.zipStore = (() => {
       ...u16(entries.length), ...u16(entries.length), ...u32(cd.length), ...u32(off), ...u16(0)])]);
   };
 })();
+
+/* Ekstrak ZIP: method 0 (store) dan 8 (deflate-raw via DecompressionStream).
+   Dipakai konversi.js (docx/xlsx), editor.js, dan halaman ZIP tool. */
+window.unzipAll = (() => {
+  const dec = new TextDecoder();
+  const inflateRaw = async raw => new Uint8Array(await new Response(new Blob([raw]).stream()
+    .pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+  return async function unzipAll(bytes, filter) {
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let eocd = -1;
+    for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65558); i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('not a valid zip archive');
+    let p = dv.getUint32(eocd + 16, true);
+    const count = dv.getUint16(eocd + 10, true), out = new Map();
+    for (let i = 0; i < count; i++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+      const nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+      const lo = dv.getUint32(p + 42, true);
+      const name = dec.decode(bytes.subarray(p + 46, p + 46 + nl));
+      p += 46 + nl + el + cl;
+      if (filter && !filter(name)) continue;
+      const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+      const raw = bytes.subarray(start, start + csize);
+      out.set(name, method === 0 ? raw : await inflateRaw(raw));
+    }
+    return out;
+  };
+})();

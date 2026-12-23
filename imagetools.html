@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vythios — Image toolkit</title>
+<meta name="theme-color" content="#0b0d0e">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/tool.css">
+<style>
+  #prev { max-height: 220px; margin-top: 10px; }
+  #info { margin-top: 8px; font-size: 12.5px; color: var(--dim); }
+  #cx, #cy, #cw, #ch, #rw, #rh { width: 78px; }
+  input[type=range] { accent-color: var(--accent); width: 120px; }
+  #res img { max-height: 260px; }
+  #b64out { min-height: 90px; margin-top: 8px; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .sw { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border: 1px solid var(--line); border-radius: 9px; background: rgba(9,12,14,.5); cursor: pointer; color: var(--ink-2); font-size: 12px; }
+  .sw:hover { border-color: var(--line-strong); color: var(--ink); }
+  .sw i { width: 24px; height: 24px; border-radius: 6px; border: 1px solid rgba(255,255,255,.2); display: block; }
+  #extraBody { display: flex; flex-direction: column; gap: 8px; }
+  #extraBody:empty { display: none; }
+  #extra { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+  #exif { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; font-size: 12.5px; }
+  #exif dt { color: var(--dim); } #exif dd { margin: 0; font-family: var(--mono); overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+
+<header>
+  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
+  <div>
+    <h1>Vythios<span>.</span> Image toolkit</h1>
+    <p>Resize, crop, rotate, flip, EXIF, favicon pack, palette — in your browser.</p>
+  </div>
+  <nav class="seg" aria-label="Sections">
+    <a href="index.html">Tools</a>
+    <a href="convert.html">Convert</a>
+    <a href="editor.html">PDF editor</a>
+  </nav>
+</header>
+
+<main style="display:flex;flex-direction:column;gap:14px">
+  <section class="card">
+    <h2>Image</h2>
+    <div class="row">
+      <input id="file" type="file" accept="image/*" aria-label="Choose an image">
+      <span id="status" class="muted" role="status">Nothing leaves your device.</span>
+    </div>
+    <div id="info" class="muted">PNG, JPG, WebP, GIF, BMP or anything the browser can decode.</div>
+    <img id="prev" class="preview hidden" alt="Selected image preview">
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>Edit</h2>
+      <div class="row">
+        <label class="field">Rotate
+          <select id="rot"><option value="0">0°</option><option value="90">90° clockwise</option><option value="180">180°</option><option value="270">270° clockwise</option></select>
+        </label>
+        <label class="field">Format
+          <select id="fmt"><option value="same">Same as input</option><option value="png">PNG</option><option value="jpg">JPG</option><option value="webp">WebP</option></select>
+        </label>
+        <label class="field">Quality <span id="qv" class="mono">92</span>
+          <input id="q" type="range" min="30" max="100" value="92">
+        </label>
+        <div class="field">
+          <span>Flip</span>
+          <span class="row" style="gap:10px">
+            <label class="chk"><input id="fh" type="checkbox"> horizontal</label>
+            <label class="chk"><input id="fv" type="checkbox"> vertical</label>
+          </span>
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label class="field">Crop preset
+          <select id="cp">
+            <option value="none">No crop (full image)</option>
+            <option value="1">1 : 1</option><option value="4">4 : 3</option><option value="16">16 : 9</option>
+            <option value="0.75">3 : 4</option><option value="0.5625">9 : 16</option>
+          </select>
+        </label>
+        <label class="field">X<input id="cx" type="number" min="0" step="1" value="0"></label>
+        <label class="field">Y<input id="cy" type="number" min="0" step="1" value="0"></label>
+        <label class="field">W<input id="cw" type="number" min="1" step="1"></label>
+        <label class="field">H<input id="ch" type="number" min="1" step="1"></label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <span class="muted">Resize to</span>
+        <input id="rw" type="number" min="1" max="16384" placeholder="auto" aria-label="Output width"> ×
+        <input id="rh" type="number" min="1" max="16384" placeholder="auto" aria-label="Output height">
+        <label class="chk"><input id="keep" type="checkbox" checked> keep ratio</label>
+        <span class="muted">px (blank = original)</span>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button id="apply" class="primary" type="button" disabled>Apply</button>
+        <span class="muted">Crop is applied before rotate/resize; resize is the final output size.</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Result</h2>
+      <div id="res" class="muted">Edit the image, then press Apply. You get a preview + download here.</div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Inspect / extract</h2>
+    <div class="row">
+      <button id="pal" type="button" disabled>Colour palette</button>
+      <button id="ex" type="button" disabled>View EXIF</button>
+      <button id="strip" type="button" disabled>Strip metadata</button>
+      <button id="b64" type="button" disabled>Base64 data URL</button>
+      <button id="fav" type="button" disabled>Favicon pack (.zip)</button>
+    </div>
+    <div id="extra" class="hidden"><div id="extraBody"></div></div>
+  </section>
+</main>
+
+<footer>
+  All decoding, drawing and encoding happen in this tab with canvas. “Strip metadata” re-encodes pixels, so EXIF/GPS and other embedded metadata are dropped.
+</footer>
+
+<script src="assets/zip.js"></script>
+<script src="imagetools.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let file = null, srcW = 0, srcH = 0, prevUrl = '', resUrl = '', busy = false;
+
+  function status(msg, cls = 'muted') { const s = $('status'); s.textContent = msg; s.className = cls; }
+  function setEnabled(on) { for (const id of ['apply','pal','ex','strip','b64','fav']) $(id).disabled = !on || busy; }
+
+  function extFor(mime) {
+    return ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[mime]) || 'png';
+  }
+  function baseName() { return (file?.name || 'image').replace(/\.[^.]+$/, ''); }
+
+  function cropRect() {
+    const x = Math.max(0, Math.round(+$('cx').value || 0)), y = Math.max(0, Math.round(+$('cy').value || 0));
+    let w = Math.round(+$('cw').value || 0), h = Math.round(+$('ch').value || 0);
+    if (!w) w = srcW - x; if (!h) h = srcH - y;
+    w = Math.max(1, Math.min(srcW - x, w)); h = Math.max(1, Math.min(srcH - y, h));
+    return { x, y, w, h };
+  }
+  function fillCrop(x, y, w, h) { $('cx').value = x; $('cy').value = y; $('cw').value = w; $('ch').value = h; }
+  function rotatedCropDims() {
+    const c = cropRect(), r = +$('rot').value % 180;
+    return r ? { w: c.h, h: c.w } : { w: c.w, h: c.h };
+  }
+  function syncKeep(from) {
+    if (!$('keep').checked) return;
+    const d = rotatedCropDims();
+    if (from === 'w') { const w = +$('rw').value; if (w) $('rh').value = Math.max(1, Math.round(w * d.h / d.w)); }
+    else { const h = +$('rh').value; if (h) $('rw').value = Math.max(1, Math.round(h * d.w / d.h)); }
+  }
+
+  $('file').addEventListener('change', async () => {
+    const f = $('file').files[0];
+    if (!f) return;
+    file = f;
+    try {
+      await ImageTools.info(f);                    // validasi bisa dibaca
+      if (prevUrl) URL.revokeObjectURL(prevUrl);
+      prevUrl = URL.createObjectURL(f);
+      $('prev').src = prevUrl;
+      await new Promise((res, rej) => { $('prev').onload = res; $('prev').onerror = () => rej(new Error('the browser cannot read this image')); });
+      srcW = $('prev').naturalWidth; srcH = $('prev').naturalHeight;
+      $('prev').classList.remove('hidden');
+      $('info').textContent = `${f.name} · ${srcW}×${srcH} px · ${(f.size / 1024).toFixed(1)} KB · ${f.type || 'unknown type'}`;
+      $('rw').value = ''; $('rh').value = ''; $('rw').placeholder = srcW; $('rh').placeholder = srcH;
+      $('rot').value = '0'; $('fh').checked = $('fv').checked = false; $('cp').value = 'none';
+      fillCrop(0, 0, srcW, srcH);
+      status('Ready. Edit and press Apply.');
+      $('res').textContent = 'Edit the image, then press Apply. You get a preview + download here.';
+      $('res').className = 'muted';
+      $('extra').classList.add('hidden'); $('extraBody').textContent = '';
+      setEnabled(true);
+    } catch (e) { file = null; setEnabled(false); status(e.message || String(e), 'err'); }
+  });
+
+  $('cp').addEventListener('change', () => {
+    if (!file) return;
+    const p = $('cp').value;
+    if (p === 'none') { fillCrop(0, 0, srcW, srcH); return; }
+    const r = +p;
+    let w = srcW, h = srcH;
+    if (srcW / srcH > r) w = Math.round(srcH * r); else h = Math.round(srcW / r);
+    w = Math.max(1, Math.min(srcW, w)); h = Math.max(1, Math.min(srcH, h));
+    fillCrop(Math.round((srcW - w) / 2), Math.round((srcH - h) / 2), w, h);
+  });
+  $('q').addEventListener('input', () => $('qv').textContent = $('q').value);
+  $('rw').addEventListener('input', () => syncKeep('w'));
+  $('rh').addEventListener('input', () => syncKeep('h'));
+  $('rot').addEventListener('change', () => syncKeep('w'));
+  for (const id of ['cx','cy','cw','ch']) $(id).addEventListener('input', () => { $('cp').value = 'none'; });
+
+  function showResult(blob, name, note) {
+    if (resUrl) URL.revokeObjectURL(resUrl);
+    resUrl = URL.createObjectURL(blob);
+    const res = $('res'); res.className = ''; res.textContent = '';
+    const img = new Image(); img.className = 'preview'; img.src = resUrl; img.alt = 'Result preview';
+    const row = document.createElement('div'); row.className = 'row'; row.style.marginTop = '8px';
+    const a = document.createElement('a'); a.className = 'btn primary'; a.href = resUrl; a.download = name; a.textContent = 'Download ' + name;
+    const meta = document.createElement('span'); meta.className = 'muted';
+    meta.textContent = `${(blob.size / 1024).toFixed(1)} KB` + (note ? ' · ' + note : '');
+    row.append(a, meta); res.append(img, row);
+  }
+
+  async function guard(btn, fn) {
+    if (busy || !file) return;
+    busy = true; setEnabled(false);
+    const old = btn.textContent; btn.textContent = 'Working…';
+    try { await fn(); } catch (e) { status(e.message || String(e), 'err'); }
+    finally { busy = false; btn.textContent = old; setEnabled(!!file); }
+  }
+
+  $('apply').addEventListener('click', () => guard($('apply'), async () => {
+    status('Processing…');
+    const c = cropRect(), full = c.x === 0 && c.y === 0 && c.w === srcW && c.h === srcH && $('cp').value === 'none';
+    const out = await ImageTools.transform(file, {
+      rotate: +$('rot').value, flipH: $('fh').checked, flipV: $('fv').checked,
+      crop: full ? null : c, width: +$('rw').value || 0, height: +$('rh').value || 0,
+      format: $('fmt').value, quality: (+$('q').value || 92) / 100,
+    });
+    const name = `${baseName()}-edit.${extFor(out.type)}`;
+    showResult(out.blob, name, `${out.width}×${out.height} px`);
+    status('Done.');
+  }));
+
+  function extraReset() { const e = $('extra'); e.classList.remove('hidden'); $('extraBody').textContent = ''; return $('extraBody'); }
+
+  $('pal').addEventListener('click', () => guard($('pal'), async () => {
+    status('Extracting palette…');
+    const pal = await ImageTools.palette(file, 6), box = extraReset();
+    const wrap = document.createElement('div'); wrap.className = 'swatches';
+    for (const p of pal) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'sw';
+      b.title = 'Click to copy ' + p.hex;
+      const i = document.createElement('i'); i.style.background = p.hex;
+      const t = document.createElement('span'); t.textContent = `${p.hex} · ${p.share}%`;
+      b.append(i, t);
+      b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(p.hex); status('Copied ' + p.hex, 'ok'); } catch {} });
+      wrap.append(b);
+    }
+    box.append(wrap);
+    status('Palette ready.');
+  }));
+
+  $('ex').addEventListener('click', () => guard($('ex'), async () => {
+    status('Reading EXIF…');
+    const data = await ImageTools.exif(file), box = extraReset();
+    if (!data) { box.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'No EXIF metadata found (JPEG only; PNG/WebP often have none).' })); status('No EXIF.'); return; }
+    const labels = { make: 'Camera make', model: 'Model', lens: 'Lens', software: 'Software', dateTime: 'Date modified', dateOriginal: 'Date taken', orientation: 'Orientation', exposure: 'Exposure (s)', fNumber: 'Aperture (f/)', iso: 'ISO', focalLength: 'Focal length (mm)', gps: 'GPS' };
+    const dl = document.createElement('dl'); dl.id = 'exif';
+    for (const [k, v] of Object.entries(data)) {
+      const dt = document.createElement('dt'); dt.textContent = labels[k] || k;
+      const dd = document.createElement('dd');
+      if (k === 'gps') dd.textContent = `${v.lat}, ${v.lon}`;
+      else if (k === 'exposure' || k === 'fNumber' || k === 'focalLength') dd.textContent = String(Math.round(v * 1000) / 1000);
+      else dd.textContent = String(v);
+      dl.append(dt, dd);
+    }
+    box.append(dl);
+    status('EXIF loaded.');
+  }));
+
+  $('strip').addEventListener('click', () => guard($('strip'), async () => {
+    status('Re-encoding without metadata…');
+    const out = await ImageTools.strip(file, 0.92), name = `${baseName()}-stripped.${extFor(out.type)}`;
+    showResult(out.blob, name, `${out.width}×${out.height} px · metadata removed`);
+    status('Metadata stripped (pixels re-encoded).');
+  }));
+
+  $('b64').addEventListener('click', () => guard($('b64'), async () => {
+    status('Encoding base64…');
+    const url = await ImageTools.toDataUrl(file), box = extraReset();
+    const ta = document.createElement('textarea'); ta.id = 'b64out'; ta.readOnly = true; ta.value = url;
+    const row = document.createElement('div'); row.className = 'row';
+    const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Copy';
+    copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(url); status('Copied data URL', 'ok'); } catch { ta.select(); } });
+    const a = document.createElement('a'); a.className = 'btn'; a.download = `${baseName()}-base64.txt`;
+    a.href = URL.createObjectURL(new Blob([url], { type: 'text/plain' })); a.textContent = 'Download .txt';
+    row.append(copy, a);
+    box.append(ta, row);
+    status(`Data URL ready · ${(url.length / 1024).toFixed(1)} KB of text`);
+  }));
+
+  $('fav').addEventListener('click', () => guard($('fav'), async () => {
+    status('Building favicon pack…');
+    const blob = await ImageTools.faviconPack(file), name = 'favicons.zip';
+    showResult(blob, name, 'favicon.ico (16/32/48/64) + PNGs 16/32/180/192/512 + site.webmanifest');
+    status('Favicon pack ready.');
+  }));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vythios — QR tool</title>
+<meta name="theme-color" content="#0b0d0e">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/tool.css">
+<style>
+  .gm { display: flex; flex-direction: column; gap: 8px; }
+  .gm label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--dim); }
+  #gprev { display: block; width: 240px; max-width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); background: #fff; image-rendering: pixelated; }
+  #gpayload { font-size: 11.5px; color: var(--dim); word-break: break-all; margin: 0; white-space: pre-wrap; max-height: 84px; overflow: auto; }
+  #svid { width: 100%; max-height: 300px; border-radius: 10px; border: 1px solid var(--line); background: #000; }
+  #sres { font-family: var(--mono); font-size: 13px; white-space: pre-wrap; word-break: break-word; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: rgba(9,12,14,.5); }
+  #sres:empty { display: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
+  <div>
+    <h1>Vythios<span>.</span> QR tool</h1>
+    <p>Generate QR codes or scan them from an image or your camera.</p>
+  </div>
+  <nav class="seg" aria-label="Sections">
+    <a href="index.html">Tools</a>
+    <a href="convert.html">Convert</a>
+    <a href="editor.html">PDF editor</a>
+  </nav>
+</header>
+
+<main class="grid2">
+  <section class="card">
+    <h2>Generate</h2>
+    <div class="row" style="margin-bottom:10px">
+      <label class="field">Content type
+        <select id="gm">
+          <option value="text">Plain text</option>
+          <option value="url">Link / URL</option>
+          <option value="wifi">Wi-Fi network</option>
+          <option value="vcard">Contact (vCard)</option>
+        </select>
+      </label>
+      <label class="field">Error correction
+        <select id="gecc"><option value="L">L (7%)</option><option value="M" selected>M (15%)</option><option value="Q">Q (25%)</option><option value="H">H (30%)</option></select>
+      </label>
+      <label class="field">Module size
+        <select id="gcell"><option value="4">4 px</option><option value="8" selected>8 px</option><option value="12">12 px</option><option value="16">16 px</option></select>
+      </label>
+    </div>
+
+    <div class="gm" data-mode="text">
+      <label>Text <textarea id="gtext" rows="3" placeholder="Hello from Vythios"></textarea></label>
+    </div>
+    <div class="gm hidden" data-mode="url">
+      <label>URL <input id="gurl" type="text" placeholder="https://example.com" autocomplete="off"></label>
+    </div>
+    <div class="gm hidden" data-mode="wifi">
+      <label>Network name (SSID) <input id="gssid" type="text" placeholder="MyWiFi" autocomplete="off"></label>
+      <label>Password <input id="gpass" type="text" placeholder="(open network if blank)" autocomplete="off"></label>
+      <div class="row">
+        <label class="field">Security <select id="gwtype"><option value="WPA" selected>WPA/WPA2</option><option value="WEP">WEP</option><option value="nopass">Open</option></select></label>
+        <label class="chk"><input id="ghid" type="checkbox"> hidden network</label>
+      </div>
+    </div>
+    <div class="gm hidden" data-mode="vcard">
+      <label>Name <input id="gname" type="text" placeholder="Ada Lovelace" autocomplete="off"></label>
+      <div class="row">
+        <label class="field grow">Organisation <input id="gorg" type="text" placeholder="Optional"></label>
+        <label class="field grow">Phone <input id="gphone" type="text" placeholder="Optional"></label>
+      </div>
+      <div class="row">
+        <label class="field grow">Email <input id="gemail" type="text" placeholder="Optional"></label>
+        <label class="field grow">Website <input id="gweb" type="text" placeholder="Optional"></label>
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:12px">
+      <button id="ggen" class="primary" type="button">Generate</button>
+      <span id="gstat" class="muted" role="status"></span>
+    </div>
+    <div class="row" id="gout" style="margin-top:12px; align-items:flex-start" hidden>
+      <img id="gprev" alt="Generated QR code preview" width="240" height="240">
+      <div style="display:flex;flex-direction:column;gap:8px;flex:1 1 160px;min-width:0">
+        <div class="row">
+          <button id="gpng" type="button">Download PNG</button>
+          <button id="gsvg" type="button">Download SVG</button>
+        </div>
+        <p id="gpayload"></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Scan</h2>
+    <div class="row">
+      <input id="sfile" type="file" accept="image/*" aria-label="Choose a QR image">
+      <button id="scam" type="button">Use camera</button>
+      <button id="sstop" type="button" class="hidden">Stop camera</button>
+    </div>
+    <video id="svid" class="hidden" playsinline muted></video>
+    <div class="row" style="margin-top:8px"><span id="sstat" class="muted" role="status">Pick a QR image, or start the camera and point it at a code.</span></div>
+    <div id="sres" style="margin-top:10px" aria-live="polite"></div>
+    <div class="row" style="margin-top:8px"><button id="scopy" type="button" disabled>Copy result</button></div>
+  </section>
+</main>
+
+<footer>
+  Encoding uses <code>qrcode-generator</code> (MIT); scanning uses the browser's BarcodeDetector when available and falls back to <code>jsQR</code> (Apache-2.0). Camera frames stay on this device; images are decoded locally with no upload.
+</footer>
+
+<script src="assets/vendor/qrcode.js"></script>
+<script src="assets/vendor/jsQR.js"></script>
+<script src="qr.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let pngBlob = null, svgBlob = null, pngUrl = '', camStream = null, camTimer = null;
+
+  // --- generate ---
+  const gm = $('gm');
+  function showMode() {
+    for (const g of document.querySelectorAll('.gm')) g.classList.toggle('hidden', g.dataset.mode !== gm.value);
+    $('gstat').textContent = '';
+  }
+  gm.addEventListener('change', showMode);
+  showMode();
+
+  function payload() {
+    switch (gm.value) {
+      case 'text': {
+        const v = $('gtext').value;
+        if (!v.trim()) throw new Error('enter some text');
+        return v;
+      }
+      case 'url': {
+        let v = $('gurl').value.trim();
+        if (!v) throw new Error('enter a URL');
+        if (!/^[a-z][a-z0-9+.-]*:/i.test(v)) v = 'https://' + v;
+        return v;
+      }
+      case 'wifi': {
+        let type = $('gwtype').value, pass = $('gpass').value;
+        if (type === 'nopass') pass = '';
+        return QRTools.wifi({ ssid: $('gssid').value.trim(), pass, type, hidden: $('ghid').checked });
+      }
+      case 'vcard':
+        return QRTools.vcard({ name: $('gname').value.trim(), org: $('gorg').value.trim(), phone: $('gphone').value.trim(), email: $('gemail').value.trim(), url: $('gweb').value.trim() });
+    }
+    throw new Error('unknown mode');
+  }
+
+  $('ggen').addEventListener('click', async () => {
+    const stat = $('gstat');
+    try {
+      const text = payload();
+      const opts = { ecc: $('gecc').value, cell: +$('gcell').value };
+      pngBlob = await QRTools.png(text, opts);
+      svgBlob = new Blob([QRTools.svg(text, opts)], { type: 'image/svg+xml' });
+      if (pngUrl) URL.revokeObjectURL(pngUrl);
+      pngUrl = URL.createObjectURL(pngBlob);
+      $('gprev').src = pngUrl;
+      $('gpayload').textContent = text;
+      $('gout').hidden = false;
+      const grid = QRTools.matrix(text, opts.ecc);
+      stat.textContent = `Done · ${grid.length}×${grid.length} modules`;
+      stat.className = 'ok';
+    } catch (e) {
+      stat.textContent = e.message || String(e);
+      stat.className = 'err';
+    }
+  });
+
+  function download(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  $('gpng').addEventListener('click', () => pngBlob && download(pngBlob, 'qr-code.png'));
+  $('gsvg').addEventListener('click', () => svgBlob && download(svgBlob, 'qr-code.svg'));
+
+  // --- scan ---
+  function showResult(text) {
+    const box = $('sres'); box.textContent = text;
+    $('scopy').disabled = false;
+    $('sstat').textContent = 'QR decoded.';
+    $('sstat').className = 'ok';
+  }
+  $('scopy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('sres').textContent); $('sstat').textContent = 'Copied.'; $('sstat').className = 'ok'; }
+    catch { $('sstat').textContent = 'Select the text and press Ctrl+C.'; }
+  });
+
+  $('sfile').addEventListener('change', async () => {
+    const f = $('sfile').files[0];
+    if (!f) return;
+    $('sres').textContent = ''; $('scopy').disabled = true;
+    $('sstat').textContent = 'Scanning…'; $('sstat').className = 'muted';
+    try {
+      const r = await QRTools.decode(f);
+      showResult(r.text);
+      $('sstat').textContent = `QR decoded (${r.via}).`;
+    } catch (e) {
+      $('sstat').textContent = e.message || String(e);
+      $('sstat').className = 'err';
+    }
+  });
+
+  function stopCam() {
+    if (camTimer) { clearInterval(camTimer); camTimer = null; }
+    if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+    $('svid').srcObject = null;
+    $('svid').classList.add('hidden');
+    $('scam').classList.remove('hidden');
+    $('sstop').classList.add('hidden');
+  }
+
+  $('scam').addEventListener('click', async () => {
+    const stat = $('sstat');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      stat.textContent = 'Camera is not available here — use the image picker instead.';
+      stat.className = 'err'; return;
+    }
+    try {
+      camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      const v = $('svid');
+      v.srcObject = camStream; v.classList.remove('hidden');
+      await v.play().catch(() => {});
+      $('scam').classList.add('hidden'); $('sstop').classList.remove('hidden');
+      $('sres').textContent = ''; $('scopy').disabled = true;
+      stat.textContent = 'Point the camera at a QR code…'; stat.className = 'muted';
+      const c = document.createElement('canvas');
+      camTimer = setInterval(async () => {
+        if (!camStream || v.readyState < 2 || !v.videoWidth) return;
+        const k = Math.min(1, 960 / Math.max(v.videoWidth, v.videoHeight));
+        c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+        c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+        try {
+          const r = await QRTools.decode(c);
+          stopCam();
+          showResult(r.text);
+          $('sstat').textContent = `QR decoded (${r.via}).`;
+        } catch { /* belum ketemu, lanjut frame berikutnya */ }
+      }, 400);
+    } catch (e) {
+      stopCam();
+      stat.textContent = 'Camera unavailable: ' + (e.message || e);
+      stat.className = 'err';
+    }
+  });
+  $('sstop').addEventListener('click', () => {
+    stopCam();
+    $('sstat').textContent = 'Camera stopped.'; $('sstat').className = 'muted';
+  });
+  window.addEventListener('pagehide', stopCam);
+})();
+</script>
+</body>
+</html>
