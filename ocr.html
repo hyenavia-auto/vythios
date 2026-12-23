@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vythios — OCR (image &amp; PDF to text)</title>
+<meta name="theme-color" content="#0b0d0e">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/tool.css">
+<style>
+  #oprev { margin-top: 10px; max-height: 220px; }
+  #oinfo { font-size: 12px; }
+  #ostat, #ooutstat { font-size: 12.5px; }
+  #ostat { margin: 10px 0 0; }
+  #oout { min-height: 220px; }
+</style>
+</head>
+<body>
+
+<header>
+  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
+  <div>
+    <h1>Vythios<span>.</span> OCR — image &amp; PDF to text</h1>
+    <p>Pull selectable text out of a picture or a scanned PDF with Tesseract, running in this tab. All local.</p>
+  </div>
+  <nav class="seg" aria-label="Sections">
+    <a href="index.html">Tools</a>
+    <a href="convert.html">Convert</a>
+    <a href="editor.html">PDF editor</a>
+  </nav>
+</header>
+
+<main style="display:flex;flex-direction:column;gap:14px">
+  <section class="card">
+    <h2>Input</h2>
+    <div class="row">
+      <input id="ofile" type="file" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif,application/pdf,.png,.jpg,.jpeg,.webp,.bmp,.gif,.pdf" aria-label="Choose an image or PDF">
+      <span id="oinfo" class="muted">No file loaded.</span>
+    </div>
+    <img id="oprev" class="preview hidden" alt="Selected image preview">
+    <div class="row" style="margin-top:10px">
+      <button id="ogo" class="primary" type="button" disabled>Recognize text</button>
+      <button id="oclear" type="button">Clear</button>
+    </div>
+    <p id="ostat" class="muted" role="status" aria-live="polite">Pick an image or a PDF and press Recognize text.</p>
+  </section>
+
+  <section id="outcard" class="card hidden">
+    <h2>Recognized text</h2>
+    <textarea id="oout" rows="12" spellcheck="false" aria-label="Recognized text" placeholder="Recognised text appears here…"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button id="ocopy" type="button" disabled>Copy text</button>
+      <button id="odl" type="button" disabled>Download .txt</button>
+      <span id="ooutstat" class="muted" role="status" aria-live="polite"></span>
+    </div>
+  </section>
+</main>
+
+<footer>
+  Tesseract.js 6.0.1 + WASM core 6.0.0 + English fast model (tessdata_fast 4.1.0), vendored under <code>assets/vendor/tesseract/</code> (~6 MB, downloaded on first use and cached). PDF pages are rendered at 2× (capped at 3000 px) and each page is OCR'd; the PDF itself is not shown as a preview. English only — handwriting, tables, rotated or low-contrast scans may come out imperfect. Files never leave the device. Core in <code>ocrtools.js</code>.
+</footer>
+
+<script src="assets/zip.js"></script>
+<script src="assets/cdn.js"></script>
+<script src="editor.js"></script>
+<script src="ocrtools.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const fmtSize = n => n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(2)} MB`;
+  const setStat = (node, text, cls = 'muted') => { node.textContent = text; node.className = cls; };
+  const DEFAULT = 'Pick an image or a PDF and press Recognize text.';
+  let file = null, busy = false, objUrl = null;
+
+  function setBusy(on) {
+    busy = on;
+    $('ofile').disabled = on;
+    $('ogo').disabled = on || !file;
+    $('oclear').disabled = on;
+  }
+
+  function syncOut() {
+    const has = !!$('oout').value.trim();
+    $('ocopy').disabled = !has;
+    $('odl').disabled = !has;
+  }
+
+  function hideResult() {
+    $('outcard').classList.add('hidden');
+    $('oout').value = '';
+    $('ooutstat').textContent = '';
+    $('ooutstat').className = 'muted';
+    syncOut();
+  }
+
+  function revokePreview() {
+    if (objUrl) { URL.revokeObjectURL(objUrl); objUrl = null; }
+    $('oprev').classList.add('hidden');
+    $('oprev').removeAttribute('src');
+  }
+
+  function updateProgress(ev) {
+    if (!busy) return;
+    const st = ev.status || '';
+    const pct = Math.max(0, Math.min(100, Math.round((Number(ev.progress) || 0) * 100)));
+    const multi = ev.pages > 1;
+    const where = multi && ev.page ? ` — page ${ev.page} of ${ev.pages}` : '';
+    if (st === 'loading tesseract core' || st === 'initializing tesseract') {
+      setStat($('ostat'), `Loading OCR engine… ${pct}%${multi ? '' : ' (first run downloads ~6 MB, then it is cached)'}`, 'muted');
+    } else if (st === 'loading language traineddata') {
+      setStat($('ostat'), `Loading English OCR model… ${pct}%`, 'muted');
+    } else if (st === 'initializing api') {
+      setStat($('ostat'), `Preparing OCR engine… ${pct}%`, 'muted');
+    } else if (st === 'rendering page') {
+      setStat($('ostat'), `Rendering page ${ev.page || 1}${multi ? ' of ' + ev.pages : ''}…`, 'muted');
+    } else if (st === 'recognizing text') {
+      setStat($('ostat'), `Recognizing text${where}… ${pct}%`, 'muted');
+    }
+  }
+
+  $('ofile').addEventListener('change', () => {
+    if (busy) return;
+    const f = $('ofile').files && $('ofile').files[0];
+    if (!f) return;
+    const pdf = OCRTools.isPdf(f);
+    const img = /^image\/(png|jpeg|webp|bmp|gif)$/i.test(f.type) || /\.(png|jpe?g|webp|bmp|gif)$/i.test(f.name);
+    revokePreview();
+    hideResult();
+    file = null;
+    setStat($('ostat'), DEFAULT, 'muted');
+    if (!pdf && !img) {
+      setBusy(false);
+      $('oinfo').className = 'err';
+      $('oinfo').textContent = 'Pick a PNG, JPG, WebP, BMP, GIF image or a PDF file.';
+      $('ofile').value = '';
+      return;
+    }
+    file = f;
+    $('oinfo').className = 'muted';
+    $('oinfo').textContent = `${f.name} · ${fmtSize(f.size)}${pdf ? ' · PDF' : ''}`;
+    setStat($('ostat'), pdf ? 'Ready — every PDF page will be rendered and OCR\'d.' : 'Ready — press Recognize text.', 'muted');
+    if (img) {
+      objUrl = URL.createObjectURL(f);
+      const prev = $('oprev');
+      prev.onload = () => {
+        if (file === f) $('oinfo').textContent = `${f.name} · ${fmtSize(f.size)} · ${prev.naturalWidth}×${prev.naturalHeight}`;
+      };
+      prev.onerror = () => { if (file === f) { prev.classList.add('hidden'); } };
+      prev.src = objUrl;
+      prev.classList.remove('hidden');
+    }
+    setBusy(false);
+  });
+
+  $('ogo').addEventListener('click', async () => {
+    if (busy || !file) return;
+    if (typeof OCRTools === 'undefined') { setStat($('ostat'), 'OCR core failed to load.', 'err'); return; }
+    const btn = $('ogo'), old = btn.textContent;
+    setBusy(true); btn.textContent = 'Working…';
+    hideResult();
+    setStat($('ostat'), 'Starting OCR engine…', 'muted');
+    try {
+      const res = await OCRTools.recognizeFile(file, updateProgress);
+      if (res.text) {
+        $('outcard').classList.remove('hidden');
+        $('oout').value = res.text;
+        syncOut();
+        const pages = res.pages > 1 ? ` · ${res.pages} pages` : '';
+        const lines = res.text.split('\n').length;
+        setStat($('ostat'), `Done${pages} · confidence ${res.confidence}% · ${lines} line${lines === 1 ? '' : 's'}. You can edit the text above before copying.`, 'ok');
+      } else {
+        setStat($('ostat'), 'No text found. Try a sharper scan, more contrast, or a straighter page.', 'err');
+      }
+    } catch (e) {
+      setStat($('ostat'), 'Could not read text: ' + ((e && e.message) || e), 'err');
+    } finally {
+      btn.textContent = old;
+      setBusy(false);
+    }
+  });
+
+  $('oout').addEventListener('input', () => { syncOut(); $('ooutstat').textContent = ''; });
+
+  $('oclear').addEventListener('click', () => {
+    if (busy) return;
+    file = null;
+    $('ofile').value = '';
+    revokePreview();
+    hideResult();
+    $('oinfo').className = 'muted';
+    $('oinfo').textContent = 'No file loaded.';
+    setStat($('ostat'), DEFAULT, 'muted');
+    setBusy(false);
+  });
+
+  async function copyText(t) {
+    try { await navigator.clipboard.writeText(t); return true; }
+    catch (_) {
+      $('oout').select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (_) {}
+      return ok;
+    }
+  }
+
+  $('ocopy').addEventListener('click', async () => {
+    const t = $('oout').value;
+    if (!t.trim()) return;
+    const ok = await copyText(t);
+    if (ok) setStat($('ooutstat'), `Copied ${t.length} character${t.length === 1 ? '' : 's'}.`, 'ok');
+    else setStat($('ooutstat'), 'Clipboard blocked by the browser — select the text and copy manually.', 'err');
+  });
+
+  function download(blob, name) {
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  $('odl').addEventListener('click', () => {
+    const t = $('oout').value;
+    if (!t.trim()) return;
+    const name = (String(file && file.name || 'ocr').replace(/\.[^.]+$/, '') || 'ocr') + '-ocr.txt';
+    const blob = new Blob([t], { type: 'text/plain;charset=utf-8' });
+    download(blob, name);
+    setStat($('ooutstat'), `Saved ${name} · ${fmtSize(blob.size)}`, 'ok');
+  });
+
+  window.addEventListener('pagehide', () => {
+    revokePreview();
+    if (window.OCRTools) OCRTools.terminate();
+  });
+})();
+</script>
+</body>
+</html>

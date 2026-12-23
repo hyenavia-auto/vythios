@@ -305,6 +305,58 @@ const Konversi = (() => {
     }
   }
 
+  // ---------- video trim / frame (ffmpeg.wasm, reuse engine above) ----------
+  const VID_IN_MIME = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', ogv: 'video/ogg', avi: 'video/x-msvideo' };
+  const VID_IN_EXTS = Object.keys(VID_IN_MIME);
+  const videoInputExt = file => {
+    const m = /\.([^.]+)$/.exec(String((file && file.name) || ''));
+    const e = m ? m[1].toLowerCase() : '';
+    if (VID_IN_EXTS.includes(e)) return e;
+    return ({ 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'video/x-matroska': 'mkv', 'video/ogg': 'ogv', 'video/x-msvideo': 'avi' })[file && file.type] || '';
+  };
+
+  // Stream copy only (no re-encode): fast and lossless, seeks land on keyframes.
+  async function videoTrim(file, start, end) {
+    const ext = videoInputExt(file);
+    if (!ext) throw new Error('trim supports MP4, WebM, MOV, MKV, M4V, OGV or AVI files');
+    const s = Number(start), e = Number(end);
+    if (!Number.isFinite(s) || s < 0) throw new Error('start must be 0 or more (seconds)');
+    if (!Number.isFinite(e) || e <= s) throw new Error('end must be after start');
+    const ff = await loadFfmpeg();
+    const src = 'in.' + ext, out = 'trim.' + ext;
+    await ff.writeFile(src, new Uint8Array(await file.arrayBuffer()));
+    try {
+      const args = ['-ss', String(s), '-i', src, '-t', String(e - s), '-c', 'copy'];
+      if (ext === 'mp4' || ext === 'm4v' || ext === 'mov') args.push('-movflags', '+faststart');
+      args.push(out);
+      try { await ff.exec(args); } catch { throw new Error('ffmpeg could not trim this video (unsupported codec or corrupt file)'); }
+      const data = await ff.readFile(out);
+      return new Blob([data.buffer === undefined ? data : data.buffer], { type: VID_IN_MIME[ext] });
+    } finally { try { await ff.deleteFile(src); await ff.deleteFile(out); } catch {} }
+  }
+
+  // One frame at <time> seconds as PNG or JPEG. -update 1 avoids the image2 filename-pattern warning.
+  async function videoFrame(file, time, format = 'png') {
+    const ext = videoInputExt(file);
+    if (!ext) throw new Error('frame capture supports MP4, WebM, MOV, MKV, M4V, OGV or AVI files');
+    const fmt = String(format || 'png').toLowerCase();
+    if (fmt !== 'png' && fmt !== 'jpg' && fmt !== 'jpeg') throw new Error('frame format must be png or jpg');
+    const t = Number(time);
+    if (!Number.isFinite(t) || t < 0) throw new Error('frame time must be 0 or more (seconds)');
+    const ff = await loadFfmpeg();
+    const outExt = fmt === 'png' ? 'png' : 'jpg';
+    const src = 'in.' + ext, out = 'frame.' + outExt;
+    await ff.writeFile(src, new Uint8Array(await file.arrayBuffer()));
+    try {
+      const args = ['-ss', String(t), '-i', src, '-frames:v', '1', '-update', '1'];
+      if (outExt === 'jpg') args.push('-q:v', '2');
+      args.push(out);
+      try { await ff.exec(args); } catch { throw new Error('ffmpeg could not grab a frame at that time (past end of video or unsupported codec)'); }
+      const data = await ff.readFile(out);
+      return new Blob([data.buffer === undefined ? data : data.buffer], { type: outExt === 'png' ? 'image/png' : 'image/jpeg' });
+    } finally { try { await ff.deleteFile(src); await ff.deleteFile(out); } catch {} }
+  }
+
   // ---------- PDF (pdf.js dari CDN) ----------
   // Worker pdf.js di-fetch jadi blob same-origin: worker langsung dari CDN kadang gagal
   // (cross-origin / CORS worker) dan getDocument() menggantung tanpa error.
@@ -811,7 +863,7 @@ const Konversi = (() => {
   }
 
   return {
-    convert, image, compressImage, imageToIco, imageToPdf,    audioToWav, audioToMp3, videoTo, decodeAudio, wav,
+    convert, image, compressImage, imageToIco, imageToPdf,    audioToWav, audioToMp3, videoTo, videoTrim, videoFrame, decodeAudio, wav,
     pdfToText, pdfToImage, pdfToImages, trimBuffer, docxFromText, docxToText, docxToHtml, docxParts,
     xlsxRows, rowsToXlsx, xmlToJson, jsonToXml, mdToHtml, mdToText, htmlToText,
     srtToVtt, vttToSrt, jsonToCsv, csvToJson, parseCsv, parseTsv, parseDelim, rowsToJson,

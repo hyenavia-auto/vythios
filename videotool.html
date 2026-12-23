@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vythios — Video trim &amp; frame</title>
+<meta name="theme-color" content="#0b0d0e">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/tool.css">
+<style>
+  #vprev { display: block; width: 100%; max-height: 320px; margin-top: 10px; border-radius: 8px; border: 1px solid var(--line); background: #000; }
+  #vinfo { font-size: 12px; }
+  #vtrimstat, #vframestat { margin: 10px 0 0; font-size: 12.5px; }
+  #vframeout a { align-self: flex-start; }
+</style>
+</head>
+<body>
+
+<header>
+  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
+  <div>
+    <h1>Vythios<span>.</span> Video trim &amp; frame</h1>
+    <p>Cut a video down to a clip without re-encoding, or save any moment as a PNG or JPG. All local.</p>
+  </div>
+  <nav class="seg" aria-label="Sections">
+    <a href="index.html">Tools</a>
+    <a href="convert.html">Convert</a>
+    <a href="editor.html">PDF editor</a>
+  </nav>
+</header>
+
+<main style="display:flex;flex-direction:column;gap:14px">
+  <section class="card">
+    <h2>Source video</h2>
+    <div class="row">
+      <input id="vfile" type="file" accept="video/*,.mp4,.m4v,.webm,.mov,.mkv,.ogv,.avi" aria-label="Choose a video">
+      <span id="vinfo" class="muted">No video loaded.</span>
+    </div>
+    <video id="vprev" class="hidden" controls playsinline preload="metadata" aria-label="Video preview"></video>
+    <p class="muted" style="margin:8px 0 0;font-size:12px">Preview and duration come from your browser's built-in decoder. MKV/OGV/AVI may not preview here, but trimming and frame capture still work through ffmpeg.</p>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>Trim</h2>
+      <div class="row">
+        <label class="field">Start (s)<input id="vstart" type="number" min="0" step="0.01" value="0"></label>
+        <label class="field">End (s)<input id="vend" type="number" min="0" step="0.01" value="0"></label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="vtrim" class="primary" type="button" disabled>Trim &amp; download</button>
+      </div>
+      <p id="vtrimstat" class="muted" role="status" aria-live="polite">Pick a video to start.</p>
+    </section>
+
+    <section class="card">
+      <h2>Grab a frame</h2>
+      <div class="row">
+        <label class="field">Time (s)<input id="vtime" type="number" min="0" step="0.01" value="0"></label>
+        <label class="field">Format
+          <select id="vfmt" aria-label="Frame image format">
+            <option value="png">PNG (lossless)</option>
+            <option value="jpg">JPEG (smaller)</option>
+          </select>
+        </label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="vframe" class="primary" type="button" disabled>Save frame</button>
+      </div>
+      <p id="vframestat" class="muted" role="status" aria-live="polite">JPG or PNG at the video's resolution.</p>
+      <div id="vframeout" class="result"></div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  Trim uses stream copy (<code>-c copy</code>): fast and lossless, so the cut is aligned to the nearest keyframe and can land a little before/after the times you type. Frame capture seeks to the frame at that time. The first action downloads the ffmpeg engine (~32 MB from jsDelivr, SHA-256 pinned) and reuses it for the session; larger videos need more of your tab's memory. Core in <code>konversi.js</code> (<code>videoTrim</code>, <code>videoFrame</code>).
+</footer>
+
+<script src="assets/zip.js"></script>
+<script src="assets/cdn.js"></script>
+<script src="konversi.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const fmtSize = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(2)} MB`;
+  const mmss = s => { const m = Math.floor(s / 60), r = s - m * 60; return `${m}:${r.toFixed(2).padStart(5, '0')}`; };
+  const setStat = (node, text, cls = 'muted') => { node.textContent = text; node.className = cls; };
+  const OUT_EXT = { mp4: 'mp4', m4v: 'm4v', mov: 'mov', webm: 'webm', mkv: 'mkv', ogv: 'ogv', avi: 'avi' };
+  const MIME_EXT = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'video/x-matroska': 'mkv', 'video/ogg': 'ogv', 'video/x-msvideo': 'avi' };
+  const extOf = f => {
+    const m = /\.([^.]+)$/.exec(String(f && f.name || ''));
+    const e = m ? m[1].toLowerCase() : '';
+    return OUT_EXT[e] || MIME_EXT[f && f.type] || '';
+  };
+  const baseName = f => String(f.name || 'video').replace(/\.[^.]+$/, '') || 'video';
+  let file = null, dur = 0, busy = false, objUrl = null, frameUrl = null;
+
+  function download(blob, name) {
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+  function clearFrameOut() {
+    if (frameUrl) { URL.revokeObjectURL(frameUrl); frameUrl = null; }
+    $('vframeout').textContent = '';
+  }
+  function setBusy(on) {
+    busy = on;
+    $('vfile').disabled = on;
+    $('vtrim').disabled = on || !file;
+    $('vframe').disabled = on || !file;
+  }
+
+  $('vfile').addEventListener('change', () => {
+    if (busy) return;
+    const f = $('vfile').files && $('vfile').files[0];
+    if (!f) return;
+    if (!extOf(f)) {
+      file = null; setBusy(false);
+      $('vinfo').className = 'err'; $('vinfo').textContent = 'Pick a video file: MP4, WebM, MOV, MKV, M4V, OGV or AVI.';
+      $('vfile').value = '';
+      return;
+    }
+    file = f; dur = 0;
+    clearFrameOut();
+    if (objUrl) { URL.revokeObjectURL(objUrl); objUrl = null; }
+    const v = $('vprev');
+    try { v.pause(); } catch (_) {}
+    v.classList.add('hidden');
+    $('vstart').value = '0'; $('vend').value = ''; $('vtime').value = '';
+    $('vinfo').className = 'muted';
+    $('vinfo').textContent = `${f.name} · ${fmtSize(f.size)}`;
+    setStat($('vtrimstat'), 'Reading video…', 'muted');
+    setStat($('vframestat'), 'Reading video…', 'muted');
+    setBusy(false);
+
+    let ready = false;
+    v.addEventListener('loadedmetadata', () => {
+      if (file !== f) return;
+      ready = true;
+      dur = Number.isFinite(v.duration) ? v.duration : 0;
+      if (dur > 0) {
+        $('vend').value = dur.toFixed(2);
+        $('vtime').value = Math.min(1, dur / 2).toFixed(2);
+        $('vinfo').textContent = `${f.name} · ${fmtSize(f.size)} · ${mmss(dur)} · ${v.videoWidth}×${v.videoHeight}`;
+        setStat($('vtrimstat'), `Choose start/end (0 to ${dur.toFixed(2)} s) and press Trim & download.`, 'muted');
+        setStat($('vframestat'), 'Pick a time in seconds and press Save frame.', 'muted');
+      } else {
+        $('vinfo').textContent = `${f.name} · ${fmtSize(f.size)} · duration unknown`;
+        setStat($('vtrimstat'), 'Duration unknown — enter start and end seconds manually, then press Trim & download.', 'muted');
+        setStat($('vframestat'), 'Duration unknown — enter a time in seconds and press Save frame.', 'muted');
+      }
+    }, { once: true });
+    v.addEventListener('error', () => {
+      if (file !== f || ready) return;
+      dur = 0;
+      v.classList.add('hidden');
+      $('vinfo').textContent = `${f.name} · ${fmtSize(f.size)} · preview unavailable`;
+      $('vinfo').className = 'muted';
+      setStat($('vtrimstat'), 'Preview unavailable in this browser — enter start and end seconds manually, then press Trim & download.', 'muted');
+      setStat($('vframestat'), 'Preview unavailable in this browser — enter a time in seconds and press Save frame.', 'muted');
+    }, { once: true });
+
+    objUrl = URL.createObjectURL(f);
+    v.src = objUrl;
+    v.classList.remove('hidden');
+  });
+
+  $('vtrim').addEventListener('click', async () => {
+    if (busy || !file) return;
+    const s = +$('vstart').value, e = +$('vend').value;
+    if (!Number.isFinite(s) || s < 0) { setStat($('vtrimstat'), 'Start must be 0 or more seconds.', 'err'); return; }
+    if (!Number.isFinite(e) || e <= s) { setStat($('vtrimstat'), 'End must be after start.', 'err'); return; }
+    if (dur > 0 && s >= dur) { setStat($('vtrimstat'), `Start is past the video length (${dur.toFixed(2)} s).`, 'err'); return; }
+    if (dur > 0 && e > dur + 0.02) { setStat($('vtrimstat'), `End is past the video length (${dur.toFixed(2)} s).`, 'err'); return; }
+    const btn = $('vtrim'), old = btn.textContent;
+    setBusy(true); btn.textContent = 'Working…';
+    setStat($('vtrimstat'), 'Trimming… first run downloads the ffmpeg engine (~32 MB).', 'muted');
+    try {
+      const blob = await Konversi.videoTrim(file, s, e);
+      const name = `${baseName(file)}-trim.${extOf(file) || 'mp4'}`;
+      download(blob, name);
+      setStat($('vtrimstat'), `Saved ${name} · ${fmtSize(blob.size)} · cut ${s.toFixed(2)}–${e.toFixed(2)} s (keyframe-aligned)`, 'ok');
+    } catch (err) {
+      setStat($('vtrimstat'), 'Could not trim: ' + ((err && err.message) || err), 'err');
+    } finally {
+      btn.textContent = old;
+      setBusy(false);
+    }
+  });
+
+  $('vframe').addEventListener('click', async () => {
+    if (busy || !file) return;
+    const t = +$('vtime').value;
+    if (!Number.isFinite(t) || t < 0) { setStat($('vframestat'), 'Time must be 0 or more seconds.', 'err'); return; }
+    if (dur > 0 && t >= dur) { setStat($('vframestat'), `Time must be before the end of the video (${dur.toFixed(2)} s).`, 'err'); return; }
+    const fmt = $('vfmt').value === 'jpg' ? 'jpg' : 'png';
+    const btn = $('vframe'), old = btn.textContent;
+    setBusy(true); btn.textContent = 'Working…';
+    setStat($('vframestat'), 'Capturing frame… first run downloads the ffmpeg engine (~32 MB).', 'muted');
+    try {
+      const blob = await Konversi.videoFrame(file, t, fmt);
+      const name = `${baseName(file)}-frame-${t.toFixed(2)}s.${fmt}`;
+      download(blob, name);
+      clearFrameOut();
+      frameUrl = URL.createObjectURL(blob);
+      const img = document.createElement('img');
+      img.src = frameUrl; img.alt = `Frame at ${t.toFixed(2)} seconds`;
+      const a = document.createElement('a');
+      a.className = 'btn'; a.href = frameUrl; a.download = name;
+      a.textContent = `Download ${name} (${fmtSize(blob.size)})`;
+      $('vframeout').append(img, a);
+      let dim = '';
+      if (img.decode) dim = await img.decode().then(() => `${img.naturalWidth}×${img.naturalHeight}`).catch(() => '');
+      setStat($('vframestat'), `Saved ${name}${dim ? ' · ' + dim : ''} · ${fmtSize(blob.size)}`, 'ok');
+    } catch (err) {
+      setStat($('vframestat'), 'Could not grab a frame: ' + ((err && err.message) || err), 'err');
+    } finally {
+      btn.textContent = old;
+      setBusy(false);
+    }
+  });
+
+  window.addEventListener('pagehide', () => {
+    if (objUrl) URL.revokeObjectURL(objUrl);
+    if (frameUrl) URL.revokeObjectURL(frameUrl);
+  });
+})();
+</script>
+</body>
+</html>

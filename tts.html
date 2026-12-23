@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vythios — Text to speech</title>
+<meta name="theme-color" content="#0b0d0e">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/tool.css">
+<style>
+  .slider { display: inline-flex; align-items: center; gap: 7px; }
+  .field .slider input[type=range] { width: 118px; padding: 0; border: 0; background: transparent; height: 26px; margin: 0; accent-color: var(--accent); }
+  .slider output { min-width: 42px; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+  @media (max-width: 430px) { .field .slider input[type=range] { width: 100px; } }
+</style>
+</head>
+<body>
+
+<header>
+  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
+  <div>
+    <h1>Vythios<span>.</span> Text to speech</h1>
+    <p>Type or paste text and hear it read aloud with your browser's voices. No audio file, no upload.</p>
+  </div>
+  <nav class="seg" aria-label="Sections">
+    <a href="index.html">Tools</a>
+    <a href="convert.html">Convert</a>
+    <a href="editor.html">PDF editor</a>
+  </nav>
+</header>
+
+<main style="display:flex;flex-direction:column;gap:14px">
+  <section class="card">
+    <h2>Text</h2>
+    <textarea id="ttext" rows="9" placeholder="Type or paste text to read aloud…" aria-label="Text to read aloud" spellcheck="true"></textarea>
+    <div class="row" style="margin-top:8px">
+      <span id="tstats" class="muted" style="font-size:12px">0 characters · 0 words · 0 chunks</span>
+      <span class="grow"></span>
+      <button id="tclear" type="button">Clear</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Voice &amp; playback</h2>
+    <div class="row">
+      <label class="field" style="flex:1 1 260px;min-width:0">Voice
+        <select id="tvoice" aria-label="Voice" disabled><option value="">Loading voices…</option></select>
+      </label>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label class="field">Rate <span class="slider"><input id="trate" type="range" min="0.5" max="2" step="0.05" value="1" aria-label="Speech rate"><output id="tratev" for="trate">1.00×</output></span></label>
+      <label class="field">Pitch <span class="slider"><input id="tpitch" type="range" min="0" max="2" step="0.05" value="1" aria-label="Pitch"><output id="tpitchv" for="tpitch">1.00</output></span></label>
+      <label class="field">Volume <span class="slider"><input id="tvol" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume"><output id="tvolv" for="tvol">100%</output></span></label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="tspeak" class="primary" type="button" disabled>Speak</button>
+      <button id="tpause" type="button" disabled>Pause</button>
+      <button id="tresume" type="button" disabled>Resume</button>
+      <button id="tstop" type="button" disabled>Stop</button>
+    </div>
+    <p id="tstat" class="muted" role="status" aria-live="polite" style="margin:10px 0 0;font-size:12.5px">Pick a voice, then press Speak.</p>
+    <p class="muted" style="margin:8px 0 0;font-size:12px">Long text is split into sentence-sized chunks so Chrome does not cut playback off. Pause/resume support varies by browser.</p>
+  </section>
+</main>
+
+<footer>
+  Uses the Web Speech API — voices are supplied by your browser/OS. Local voices stay on your device; network voices may use that vendor's speech service. Speech is not saved as an audio file (use <a href="recorder.html" style="color:var(--accent)">Recorder</a> to capture it). Core in <code>ttstools.js</code>.
+</footer>
+
+<script src="ttstools.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const supported = TTSTools.supported();
+  let speaking = false, paused = false;
+  const setStat = (text, cls = 'muted') => { const n = $('tstat'); n.textContent = text; n.className = cls; };
+  const chunkLimit = rate => Math.max(50, Math.round(180 * rate));
+
+  function updateSliders() {
+    const rate = +$('trate').value, pitch = +$('tpitch').value, vol = +$('tvol').value;
+    $('tratev').textContent = rate.toFixed(2) + '×';
+    $('tpitchv').textContent = pitch.toFixed(2);
+    $('tvolv').textContent = Math.round(vol * 100) + '%';
+  }
+
+  function refreshStats() {
+    const raw = $('ttext').value, clean = raw.trim();
+    const words = clean ? clean.split(/\s+/).length : 0;
+    const chunks = TTSTools.splitText(raw, chunkLimit(+$('trate').value)).length;
+    const p = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+    $('tstats').textContent = `${p(raw.length, 'character')} · ${p(words, 'word')} · ${p(chunks, 'chunk')}`;
+  }
+
+  function updateButtons() {
+    const hasText = !!$('ttext').value.trim();
+    $('tspeak').disabled = !supported || !hasText || speaking;
+    $('tpause').disabled = !speaking || paused;
+    $('tresume').disabled = !speaking || !paused;
+    $('tstop').disabled = !speaking;
+  }
+
+  function fillVoices() {
+    const sel = $('tvoice');
+    if (!supported) return;
+    const prev = sel.value;
+    const list = TTSTools.sortVoices(window.speechSynthesis.getVoices());
+    sel.textContent = '';
+    const def = document.createElement('option');
+    def.value = ''; def.textContent = 'System default';
+    sel.append(def);
+    if (!list.length) {
+      sel.disabled = true;
+      return;
+    }
+    for (const v of list) {
+      const o = document.createElement('option');
+      o.value = v.voiceURI; o.textContent = TTSTools.voiceLabel(v);
+      sel.append(o);
+    }
+    sel.disabled = false;
+    if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+    else {
+      const pref = list.find(v => v.default) || list.find(v => v.localService) || list[0];
+      if (pref) sel.value = pref.voiceURI;
+    }
+  }
+
+  if (!supported) {
+    $('tvoice').textContent = 'Speech synthesis unavailable';
+    setStat('Speech synthesis is not supported in this browser. Try a Chromium-based browser or Safari.', 'err');
+  } else {
+    fillVoices();
+    if ('onvoiceschanged' in window.speechSynthesis) window.speechSynthesis.addEventListener('voiceschanged', fillVoices);
+    setTimeout(fillVoices, 350); // some browsers fill the voice list late without firing the event
+  }
+
+  $('ttext').addEventListener('input', () => { refreshStats(); updateButtons(); });
+  for (const id of ['trate', 'tpitch', 'tvol']) $(id).addEventListener('input', () => { updateSliders(); refreshStats(); });
+  updateSliders();
+  refreshStats();
+  updateButtons();
+
+  $('tclear').addEventListener('click', () => {
+    if (speaking) TTSTools.stop();
+    speaking = false; paused = false;
+    $('ttext').value = '';
+    refreshStats(); updateButtons();
+    if (supported) setStat('Cleared.', 'muted');
+  });
+
+  $('tspeak').addEventListener('click', () => {
+    if (!supported || speaking) return;
+    const text = $('ttext').value;
+    if (!text.trim()) { setStat('Type some text first.', 'err'); return; }
+    paused = false;
+    speaking = true;
+    updateButtons();
+    setStat('Starting…', 'muted');
+    try {
+      TTSTools.speak(text, {
+        voiceURI: $('tvoice').value || undefined,
+        rate: +$('trate').value, pitch: +$('tpitch').value, volume: +$('tvol').value,
+      }, ev => {
+        if (ev.type === 'start') {
+          setStat(`Speaking chunk ${ev.index + 1} of ${ev.total}…`, 'muted');
+        } else if (ev.type === 'end') {
+          speaking = false; paused = false;
+          updateButtons();
+          setStat(`Finished speaking (${ev.total} chunk${ev.total === 1 ? '' : 's'}).`, 'ok');
+        } else if (ev.type === 'error') {
+          speaking = false; paused = false;
+          updateButtons();
+          setStat(`Speech error: ${ev.error}. Try another voice or check that audio output is available.`, 'err');
+        }
+      });
+    } catch (e) {
+      speaking = false; paused = false;
+      updateButtons();
+      setStat((e && e.message) || String(e), 'err');
+    }
+  });
+
+  $('tpause').addEventListener('click', () => {
+    if (!speaking || paused) return;
+    paused = true;
+    TTSTools.pause();
+    updateButtons();
+    setStat('Paused.', 'muted');
+  });
+
+  $('tresume').addEventListener('click', () => {
+    if (!speaking || !paused) return;
+    paused = false;
+    TTSTools.resume();
+    updateButtons();
+    setStat('Speaking…', 'muted');
+  });
+
+  $('tstop').addEventListener('click', () => {
+    if (!speaking) return;
+    TTSTools.stop();
+    speaking = false; paused = false;
+    updateButtons();
+    setStat('Stopped.', 'muted');
+  });
+
+  window.addEventListener('pagehide', () => { if (speaking) TTSTools.stop(); });
+})();
+</script>
+</body>
+</html>

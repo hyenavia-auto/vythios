@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vythios — Diff viewer</title>
+<meta name="theme-color" content="#0b0d0e">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/tool.css">
+<style>
+  .diffgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  @media (max-width: 700px) { .diffgrid { grid-template-columns: minmax(0, 1fr); } }
+  .diffgrid textarea { width: 100%; min-height: 190px; resize: vertical; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; box-sizing: border-box; }
+  .diffgrid input[type=file] { max-width: 100%; min-width: 0; }
+  .diffgrid h3 { margin: 0 0 6px; font-size: 13px; color: var(--ink-2); font-weight: 600; }
+  .diffview { margin-top: 10px; max-height: 560px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: rgba(9,12,14,.5); font-family: var(--mono); font-size: 12px; line-height: 1.55; }
+  .diffview:empty { display: none; }
+  .diffrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-bottom: 1px solid rgba(255,255,255,.04); }
+  .diffrow:last-child { border-bottom: 0; }
+  .dcell { display: flex; gap: 7px; padding: 1px 8px 1px 4px; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .dcell + .dcell { border-left: 1px solid var(--line); }
+  .dcell.del { background: rgba(255, 123, 114, .14); }
+  .dcell.ins { background: rgba(110, 231, 168, .12); }
+  .dcell.none { background: rgba(255, 255, 255, .025); }
+  .dln { flex: 0 0 27px; text-align: right; color: var(--dim); user-select: none; font-variant-numeric: tabular-nums; }
+  .dtx { flex: 1 1 auto; min-width: 0; }
+  .wdel { background: rgba(255, 123, 114, .42); border-radius: 2px; }
+  .wins { background: rgba(110, 231, 168, .34); border-radius: 2px; }
+  .urow { display: flex; gap: 6px; padding: 1px 8px 1px 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .urow .ln { flex: 0 0 24px; text-align: right; color: var(--dim); user-select: none; font-variant-numeric: tabular-nums; }
+  .urow .sg { flex: 0 0 10px; color: var(--dim); }
+  .urow .tx { flex: 1 1 auto; min-width: 0; }
+  .urow.add { background: rgba(110, 231, 168, .12); }
+  .urow.add .sg { color: var(--ok); }
+  .urow.del { background: rgba(255, 123, 114, .14); }
+  .urow.del .sg { color: var(--bad); }
+  .diffpatch { margin-top: 10px; max-height: 560px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: rgba(9,12,14,.5); padding: 10px; font-family: var(--mono); font-size: 12px; line-height: 1.5; white-space: pre; max-width: 100%; }
+  .diffpatch:empty { display: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
+  <div>
+    <h1>Vythios<span>.</span> Diff viewer</h1>
+    <p>Compare two texts line by line — side-by-side, unified view and a downloadable .diff patch. All local.</p>
+  </div>
+  <nav class="seg" aria-label="Sections">
+    <a href="index.html">Tools</a>
+    <a href="convert.html">Convert</a>
+    <a href="editor.html">PDF editor</a>
+  </nav>
+</header>
+
+<main style="display:flex;flex-direction:column;gap:14px">
+  <section class="card">
+    <div class="diffgrid">
+      <div>
+        <h3>Original (A)</h3>
+        <input id="fa" type="file" accept=".txt,.md,.json,.csv,.tsv,.js,.ts,.css,.html,.xml,.yml,.yaml,.log,text/*" aria-label="Load original text file">
+        <textarea id="a" rows="10" spellcheck="false" autocapitalize="off" placeholder="Paste original text here…" aria-label="Original text"></textarea>
+      </div>
+      <div>
+        <h3>Changed (B)</h3>
+        <input id="fb" type="file" accept=".txt,.md,.json,.csv,.tsv,.js,.ts,.css,.html,.xml,.yml,.yaml,.log,text/*" aria-label="Load changed text file">
+        <textarea id="b" rows="10" spellcheck="false" autocapitalize="off" placeholder="Paste changed text here…" aria-label="Changed text"></textarea>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="go" class="primary" type="button">Compare</button>
+      <button id="swap" type="button">Swap sides</button>
+      <button id="clear" type="button">Clear</button>
+      <span class="grow"></span>
+      <label class="field">View
+        <select id="dmode" aria-label="Diff view mode">
+          <option value="side" selected>Side by side</option>
+          <option value="unified">Unified</option>
+          <option value="patch">Patch (raw)</option>
+        </select>
+      </label>
+    </div>
+    <p id="dstatus" class="muted" role="status" aria-live="polite" style="margin:10px 0 0;font-size:12.5px">Paste text into A and B, then Compare (Ctrl+Enter in either box).</p>
+  </section>
+
+  <section id="resultcard" class="card hidden">
+    <h2>Differences</h2>
+    <div class="row">
+      <span id="dstat" class="muted" style="font-size:12.5px"></span>
+      <span class="grow"></span>
+      <button id="copy" type="button" disabled>Copy patch</button>
+      <button id="dl" type="button" disabled>Download .diff</button>
+    </div>
+    <div id="diffview" class="diffview" tabindex="0" aria-label="Diff output"></div>
+    <pre id="patchview" class="diffpatch hidden" tabindex="0" aria-label="Unified patch"></pre>
+    <p id="rstatus" class="muted" role="status" aria-live="polite" style="margin:10px 0 0;font-size:12.5px"></p>
+  </section>
+</main>
+
+<footer>
+  Core in <code>difftools.js</code>: Myers line diff, word-level inline highlights, side-by-side rows and unified patch (3 context lines). Line endings are normalised to LF; one trailing newline is ignored. Inputs that differ by more than 3,000 edits are rejected — split them first. Nothing is uploaded.
+</footer>
+
+<script src="difftools.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const setStat = (node, text, cls = 'muted') => { node.textContent = text; node.className = cls; };
+  const fmtSize = n => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(2)} MB`;
+  const DEFAULT = 'Paste text into A and B, then Compare (Ctrl+Enter in either box).';
+  let lastOps = null, lastPatch = '';
+
+  function renderSide(root, ops) {
+    for (const r of DiffTools.sideRows(ops)) {
+      const row = el('div', 'diffrow');
+      const paired = r.left && r.right && r.left.type === 'del' && r.right.type === 'ins';
+      const segs = paired ? DiffTools.inline(r.left.text, r.right.text) : null;
+      for (const side of ['left', 'right']) {
+        const line = r[side];
+        const cell = el('div', 'dcell ' + (line ? line.type : 'none'));
+        cell.append(el('span', 'dln', line ? String(side === 'left' ? r.oldNo : r.newNo) : ''));
+        const tx = el('span', 'dtx');
+        if (!line) { /* empty filler cell */ }
+        else if (paired && segs) {
+          for (const s of segs) {
+            if (side === 'left' && s.t === 'ins') continue;
+            if (side === 'right' && s.t === 'del') continue;
+            tx.append(el('span', s.t === 'del' ? 'wdel' : s.t === 'ins' ? 'wins' : '', s.text));
+          }
+        } else tx.textContent = line.text;
+        cell.append(tx);
+        row.append(cell);
+      }
+      root.append(row);
+    }
+  }
+
+  function renderUnified(root, ops) {
+    let oldNo = 0, newNo = 0;
+    for (const o of ops) {
+      const row = el('div', 'urow ' + (o.t === 'eq' ? 'ctx' : o.t === 'del' ? 'del' : 'add'));
+      let a = '', b = '', sg = ' ';
+      if (o.t === 'eq') { a = String(++oldNo); b = String(++newNo); }
+      else if (o.t === 'del') { a = String(++oldNo); sg = '-'; }
+      else { b = String(++newNo); sg = '+'; }
+      row.append(el('span', 'ln', a), el('span', 'ln', b), el('span', 'sg', sg), el('span', 'tx', o.text));
+      root.append(row);
+    }
+  }
+
+  function renderView() {
+    if (lastOps === null) return;
+    const mode = $('dmode').value, view = $('diffview'), pv = $('patchview');
+    view.textContent = ''; pv.textContent = '';
+    view.classList.toggle('hidden', mode === 'patch');
+    pv.classList.toggle('hidden', mode !== 'patch');
+    if (mode === 'patch') pv.textContent = lastPatch || '(no differences)';
+    else if (mode === 'unified') renderUnified(view, lastOps);
+    else renderSide(view, lastOps);
+  }
+
+  function run() {
+    const aText = $('a').value, bText = $('b').value;
+    if (!aText && !bText) { setStat($('dstatus'), 'Add text to both boxes first.', 'err'); return; }
+    let ops;
+    try { ops = DiffTools.diffLines(aText, bText); }
+    catch (e) { setStat($('dstatus'), (e && e.message) || String(e), 'err'); return; }
+    lastOps = ops;
+    lastPatch = DiffTools.unified(ops);
+    const st = DiffTools.stats(ops);
+    const same = !st.added && !st.removed;
+    $('resultcard').classList.remove('hidden');
+    $('dstat').textContent = same
+      ? `Identical · ${st.unchanged} line${st.unchanged === 1 ? '' : 's'}`
+      : `+${st.added} added · −${st.removed} removed · ${st.unchanged} unchanged`;
+    $('copy').disabled = $('dl').disabled = !lastPatch;
+    $('copy').textContent = 'Copy patch';
+    setStat($('rstatus'), '', 'muted');
+    renderView();
+    setStat($('dstatus'), same
+      ? 'No differences — both sides are identical.'
+      : `Compared ${st.unchanged + st.removed} → ${st.unchanged + st.added} lines.`, same ? 'ok' : 'muted');
+  }
+
+  $('go').addEventListener('click', run);
+  for (const id of ['a', 'b']) $(id).addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); }
+  });
+
+  $('swap').addEventListener('click', () => {
+    const a = $('a'), b = $('b'), t = a.value;
+    a.value = b.value; b.value = t;
+    if (lastOps !== null) run();
+    else setStat($('dstatus'), 'Sides swapped.', 'muted');
+  });
+
+  $('clear').addEventListener('click', () => {
+    for (const id of ['a', 'b', 'fa', 'fb']) $(id).value = '';
+    lastOps = null; lastPatch = '';
+    $('resultcard').classList.add('hidden');
+    $('diffview').textContent = ''; $('patchview').textContent = '';
+    $('dstat').textContent = ''; $('rstatus').textContent = '';
+    $('copy').disabled = $('dl').disabled = true;
+    setStat($('dstatus'), DEFAULT, 'muted');
+  });
+
+  $('dmode').addEventListener('change', renderView);
+
+  function load(input, ta, label) {
+    input.addEventListener('change', async () => {
+      const f = input.files && input.files[0];
+      if (!f) return;
+      try {
+        if (f.size > 5 * 1024 * 1024) throw new Error('file is larger than 5 MB');
+        ta.value = await f.text();
+        setStat($('dstatus'), `Loaded ${f.name} into ${label} · ${fmtSize(f.size)}${label === 'A' && $('b').value ? ' — press Compare.' : ''}`, 'muted');
+      } catch (e) {
+        setStat($('dstatus'), `Could not read ${f.name}: ${(e && e.message) || e}`, 'err');
+        input.value = '';
+      }
+    });
+  }
+  load($('fa'), $('a'), 'A');
+  load($('fb'), $('b'), 'B');
+
+  async function copyText(t) {
+    try { await navigator.clipboard.writeText(t); return true; }
+    catch (_) {
+      const ta = document.createElement('textarea');
+      ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.append(ta); ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (_) {}
+      ta.remove();
+      return ok;
+    }
+  }
+
+  $('copy').addEventListener('click', async () => {
+    if (!lastPatch) return;
+    const ok = await copyText(lastPatch);
+    if (ok) {
+      $('copy').textContent = 'Copied';
+      setStat($('rstatus'), `Patch copied (${lastPatch.split('\n').length - 1} lines).`, 'ok');
+    } else setStat($('rstatus'), 'Clipboard blocked by the browser — use Download .diff instead.', 'err');
+  });
+
+  function download(blob, name) {
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  $('dl').addEventListener('click', () => {
+    if (!lastPatch) return;
+    const blob = new Blob([lastPatch], { type: 'text/x-diff' });
+    download(blob, 'changes.diff');
+    setStat($('rstatus'), `Saved changes.diff · ${fmtSize(blob.size)}`, 'ok');
+  });
+})();
+</script>
+</body>
+</html>

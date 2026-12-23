@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vythios — Wave 3 core tests</title>
+<meta name="theme-color" content="#0b0d0e">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/tool.css">
+</head>
+<body>
+<header>
+  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
+  <div><h1>Vythios<span>.</span> Wave 3 tests</h1><p>Diff, text-to-speech, OCR and (with <code>?video</code>) video trim/frame — run in the browser.</p></div>
+</header>
+<main><section class="card"><h2 id="summary">Running…</h2><pre id="log" class="mono" style="white-space:pre-wrap;font-size:12px;margin:0"></pre></section></main>
+<footer>Also see <a href="selftest.html" style="color:var(--accent)">selftest</a>, <a href="toolstest.html" style="color:var(--accent)">toolstest</a> (Wave 1), <a href="w2test.html" style="color:var(--accent)">w2test</a> (Wave 2). Add <code>?video</code> to also exercise ffmpeg trim and frame capture (downloads ~32 MB from jsDelivr).</footer>
+<script src="assets/zip.js"></script>
+<script src="assets/cdn.js"></script>
+<script src="editor.js"></script>
+<script src="konversi.js"></script>
+<script src="difftools.js"></script>
+<script src="ttstools.js"></script>
+<script src="ocrtools.js"></script>
+<script>
+(async () => {
+  const log = [], state = { pass: 0, fail: 0, log, done: false, video: 'skipped' };
+  window.__w3test = state;
+  const out = document.getElementById('log'), summary = document.getElementById('summary');
+  const test = async (name, fn) => {
+    try { await fn(); state.pass++; log.push('PASS ' + name); }
+    catch (e) { state.fail++; log.push('FAIL ' + name + ' :: ' + (e && e.message || e)); }
+    out.textContent = log.join('\n');
+  };
+  const ok = (c, m = '') => { if (!c) throw new Error(m || 'assertion failed'); };
+  const eq = (a, b, m = '') => { if (a !== b) throw new Error(`${m} expected ${JSON.stringify(b)} got ${JSON.stringify(a)}`); };
+  const throwsAsync = async (fn, re) => {
+    let err;
+    try { await fn(); } catch (e) { err = e; }
+    if (!err) throw new Error('did not throw');
+    if (re && !re.test(err.message)) throw new Error('wrong error: ' + err.message);
+  };
+  const bytesOf = async b => new Uint8Array(await b.arrayBuffer());
+  const startsWith = (u8, prefix) => prefix.every((v, i) => u8[i] === v);
+
+  // ================= DiffTools =================
+  await test('diff: basic line ops and stats', async () => {
+    const ops = DiffTools.diffLines('a\nb\nc', 'a\nx\nc');
+    eq(JSON.stringify(ops), JSON.stringify([
+      { t: 'eq', text: 'a' }, { t: 'del', text: 'b' }, { t: 'ins', text: 'x' }, { t: 'eq', text: 'c' },
+    ]));
+    eq(JSON.stringify(DiffTools.stats(ops)), JSON.stringify({ added: 1, removed: 1, unchanged: 2 }));
+  });
+
+  await test('diff: CRLF normalised, trailing newline ignored, identical is empty', async () => {
+    const ops = DiffTools.diffLines('a\r\nb\r\n', 'a\nc\n');
+    eq(JSON.stringify(ops), JSON.stringify([{ t: 'eq', text: 'a' }, { t: 'del', text: 'b' }, { t: 'ins', text: 'c' }]));
+    eq(DiffTools.diffLines('same\ntext', 'same\ntext').filter(o => o.t !== 'eq').length, 0);
+    eq(DiffTools.splitLines('').length, 0);
+    eq(JSON.stringify(DiffTools.splitLines('x\ny\n')), JSON.stringify(['x', 'y']));
+  });
+
+  await test('diff: reconstructs both sides across 80 random cases', async () => {
+    let seed = 1;
+    const rnd = n => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+    const alpha = ['x', 'y', 'z', 'w', 'v'];
+    for (let t = 0; t < 80; t++) {
+      const a = Array.from({ length: rnd(14) }, () => alpha[rnd(alpha.length)]);
+      const b = Array.from({ length: rnd(14) }, () => alpha[rnd(alpha.length)]);
+      const ops = DiffTools.diffLines(a.join('\n'), b.join('\n'));
+      const ra = [], rb = [];
+      for (const o of ops) { if (o.t !== 'ins') ra.push(o.text); if (o.t !== 'del') rb.push(o.text); }
+      eq(ra.join('|'), a.join('|'), 'a rebuild');
+      eq(rb.join('|'), b.join('|'), 'b rebuild');
+    }
+  });
+
+  await test('diff: side rows pair del/ins and number lines', async () => {
+    const rows = DiffTools.sideRows(DiffTools.diffLines('a\nb\nc', 'a\nx\ny\nc'));
+    eq(rows.length, 4);
+    eq(rows[1].oldNo, 2); eq(rows[1].newNo, 2);
+    eq(rows[1].left.text, 'b'); eq(rows[1].right.text, 'x');
+    eq(rows[2].left, null); eq(rows[2].oldNo, null); eq(rows[2].right.text, 'y'); eq(rows[2].newNo, 3);
+    eq(rows[3].oldNo, 3); eq(rows[3].newNo, 4); eq(rows[3].left.type, 'eq');
+  });
+
+  await test('diff: word-level inline and length guard', async () => {
+    const segs = DiffTools.inline('hello brave new world', 'hello bold new world');
+    ok(Array.isArray(segs), 'inline segments');
+    ok(segs.some(s => s.t === 'del' && s.text === 'brave'), 'del brave');
+    ok(segs.some(s => s.t === 'ins' && s.text === 'bold'), 'ins bold');
+    eq(segs.filter(s => s.t !== 'ins').map(s => s.text).join(''), 'hello brave new world');
+    eq(segs.filter(s => s.t !== 'del').map(s => s.text).join(''), 'hello bold new world');
+    eq(DiffTools.inline('a'.repeat(400), 'b'.repeat(400)), null);
+  });
+
+  await test('diff: unified patch hunks with context', async () => {
+    const A = Array.from({ length: 20 }, (_, i) => 'line ' + (i + 1));
+    const B = A.slice(); B[1] = 'LINE two'; B[17] = 'LINE eighteen';
+    const patch = DiffTools.unified(DiffTools.diffLines(A.join('\n'), B.join('\n')));
+    ok(patch.startsWith('--- original\n+++ changed\n'), 'headers');
+    const hunks = patch.match(/^@@.*$/gm) || [];
+    eq(hunks.length, 2, 'hunk count');
+    eq(hunks[0], '@@ -1,5 +1,5 @@');
+    eq(hunks[1], '@@ -15,6 +15,6 @@');
+    ok(patch.includes('\n-line 2\n+LINE two\n'), 'first change');
+    ok(patch.includes('\n-line 18\n+LINE eighteen\n'), 'second change');
+    eq(DiffTools.unified([]), '');
+    ok(DiffTools.unified(DiffTools.diffLines('', 'a\nb')).includes('@@ -0,0 +1,2 @@'), 'empty original header');
+    ok(DiffTools.unified(DiffTools.diffLines('a\nb', '')).includes('@@ -1,2 +0,0 @@'), 'empty changed header');
+  });
+
+  // ================= TTSTools =================
+  await test('tts: splitText packs words, normalises whitespace, respects limit', async () => {
+    eq(JSON.stringify(TTSTools.splitText('   ')), '[]');
+    eq(JSON.stringify(TTSTools.splitText('  hello   world\n\nagain ')), JSON.stringify(['hello world again']));
+    const words = Array.from({ length: 60 }, (_, i) => 'word' + i);
+    const text = words.join(' '), chunks = TTSTools.splitText(text, 60);
+    ok(chunks.length > 3, 'several chunks');
+    ok(chunks.every(c => c.length <= 60), 'within limit');
+    eq(chunks.join(' '), text, 'words preserved');
+    const long = 'x'.repeat(90) + ' tail', lc = TTSTools.splitText(long, 40);
+    eq(lc[0], 'x'.repeat(90), 'over-long word isolated');
+    eq(lc[1], 'tail');
+  });
+
+  await test('tts: clamp and voice ordering/labels', async () => {
+    eq(TTSTools.clamp(5, 0.5, 2), 2);
+    eq(TTSTools.clamp(-1, 0.5, 2), 0.5);
+    eq(TTSTools.clamp(1.5, 0.5, 2), 1.5);
+    eq(TTSTools.clamp('nope', 0.5, 2), 1);
+    const voices = [
+      { name: 'Net', lang: 'de-DE', voiceURI: 'n', localService: false, default: false },
+      { name: 'Local B', lang: 'en-GB', voiceURI: 'lb', localService: true, default: false },
+      { name: 'Local A', lang: 'en-US', voiceURI: 'la', localService: true, default: true },
+      { name: 'Net US', lang: 'en-US', voiceURI: 'nu', localService: false, default: false },
+    ];
+    const sorted = TTSTools.sortVoices(voices);
+    eq(sorted.map(v => v.voiceURI).join(','), 'la,lb,n,nu');
+    eq(voices[0].voiceURI, 'n', 'input array not mutated');
+    eq(TTSTools.voiceLabel(voices[0]), 'Net — de-DE · network');
+    eq(TTSTools.voiceLabel(voices[2]), 'Local A — en-US · default');
+  });
+
+  await test('tts: speak queues chunks sequentially (stubbed speechSynthesis)', async () => {
+    const savedSynth = window.speechSynthesis, savedU = window.SpeechSynthesisUtterance;
+    const fakeVoice = { voiceURI: 'fake-1', name: 'Fake', lang: 'en-US', default: true, localService: true };
+    const spoke = [];
+    const fakeSynth = {
+      getVoices: () => [fakeVoice],
+      speak(u) { spoke.push(u); setTimeout(() => { if (u.onstart) u.onstart({}); setTimeout(() => { if (u.onend) u.onend({}); }, 2); }, 2); },
+      cancel() {}, pause() {}, resume() {},
+    };
+    class FakeU { constructor(text) { this.text = text; } }
+    let patched = false;
+    try {
+      Object.defineProperty(window, 'speechSynthesis', { value: fakeSynth, configurable: true, writable: true });
+      Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: FakeU, configurable: true, writable: true });
+      patched = true;
+    } catch (_) {}
+    if (!patched) throw new Error('this browser will not allow stubbing speechSynthesis');
+    try {
+      const text = Array.from({ length: 40 }, (_, i) => 'word' + i).join(' ');
+      const events = [];
+      const ret = await new Promise((resolve, reject) => {
+        let r;
+        try {
+          r = TTSTools.speak(text, { chunk: 60, voiceURI: 'fake-1', rate: 1.25, pitch: 0.8, volume: 0.5 }, ev => {
+            events.push(ev);
+            if (ev.type === 'end') resolve(r);
+            else if (ev.type === 'error') reject(new Error(ev.error));
+          });
+        } catch (e) { reject(e); return; }
+      });
+      ok(ret.chunks >= 3, 'got ' + ret.chunks + ' chunks');
+      eq(spoke.length, ret.chunks, 'utterance count');
+      eq(spoke.map(u => u.text).join(' '), text, 'word order preserved');
+      ok(spoke.every(u => u.rate === 1.25 && u.pitch === 0.8 && u.volume === 0.5), 'options copied');
+      ok(spoke.every(u => u.voice === fakeVoice), 'voice attached');
+      eq(events.filter(e => e.type === 'start').map(e => e.index).join(','), Array.from({ length: ret.chunks }, (_, i) => i).join(','));
+      eq(events[events.length - 1].type, 'end');
+    } finally {
+      TTSTools.stop();
+      try { Object.defineProperty(window, 'speechSynthesis', { value: savedSynth, configurable: true, writable: true }); } catch (_) {}
+      try { Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: savedU, configurable: true, writable: true }); } catch (_) {}
+    }
+  });
+
+  // ================= OCRTools =================
+  function ocrCanvas(lines) {
+    const c = document.createElement('canvas');
+    c.width = 900; c.height = 280;
+    const x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    x.fillStyle = '#000'; x.font = 'bold 64px Arial, Helvetica, sans-serif'; x.textBaseline = 'top';
+    lines.forEach((t, i) => x.fillText(t, 36, 34 + i * 106));
+    return c;
+  }
+
+  await test('ocr: cleanText and isPdf helpers', async () => {
+    eq(OCRTools.cleanText('  a  \r\nb\n\n\n\nc\t \n'), 'a\nb\n\nc');
+    ok(OCRTools.isPdf(new File([''], 'x.PDF', { type: '' })), 'extension');
+    ok(OCRTools.isPdf(new File([''], 'x.bin', { type: 'application/pdf' })), 'mime');
+    ok(!OCRTools.isPdf(new File([''], 'x.png', { type: 'image/png' })), 'not pdf');
+  });
+
+  await test('ocr: recognizes synthetic canvas text', async () => {
+    const canvas = ocrCanvas(['HELLO WORLD', 'INVOICE 2026']);
+    const progress = [];
+    const r = await OCRTools.recognize(canvas, ev => progress.push(ev));
+    ok(/HELLO\s+WORLD/i.test(r.text), 'HELLO WORLD missing in: ' + JSON.stringify(r.text));
+    ok(/INVOICE\s*2026/i.test(r.text), 'INVOICE 2026 missing in: ' + JSON.stringify(r.text));
+    ok(r.confidence >= 50, 'confidence ' + r.confidence);
+    ok(progress.length > 0, 'progress events');
+    ok(progress.some(e => e.status === 'recognizing text'), 'recognition stage reported');
+  });
+
+  await test('ocr: recognizeFile handles an image File (PNG)', async () => {
+    const canvas = ocrCanvas(['HELLO WORLD', 'INVOICE 2026']);
+    const blob = await new Promise((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error('toBlob null')), 'image/png'));
+    const file = new File([blob], 'ocr-test.png', { type: 'image/png' });
+    const r = await OCRTools.recognizeFile(file);
+    eq(r.pages, 1);
+    ok(/INVOICE\s*2026/i.test(r.text), 'INVOICE missing: ' + JSON.stringify(r.text));
+    ok(r.confidence >= 50, 'confidence ' + r.confidence);
+  });
+
+  await test('ocr: recognizeFile renders and reads each PDF page', async () => {
+    const { PDFDocument, StandardFonts, rgb } = await EDITOR.lib();
+    const pdf = await PDFDocument.create();
+    const font = await pdf.embedFont(StandardFonts.HelveticaBold);
+    for (const label of ['PAGE ONE ALPHA', 'PAGE TWO BRAVO']) {
+      const page = pdf.addPage([612, 792]);
+      page.drawText(label, { x: 44, y: 700, size: 34, font, color: rgb(0, 0, 0) });
+    }
+    const bytes = await pdf.save();
+    const file = new File([bytes], 'ocr-two-pages.pdf', { type: 'application/pdf' });
+    const progress = [];
+    const r = await OCRTools.recognizeFile(file, ev => progress.push(ev));
+    eq(r.pages, 2);
+    ok(/ALPHA/i.test(r.text), 'ALPHA missing: ' + JSON.stringify(r.text));
+    ok(/BRAVO/i.test(r.text), 'BRAVO missing: ' + JSON.stringify(r.text));
+    ok(r.text.indexOf('ALPHA') < r.text.indexOf('BRAVO'), 'page order preserved');
+    ok(r.confidence >= 50, 'confidence ' + r.confidence);
+    ok(progress.some(e => e.pages === 2 && e.page === 2), 'page 2 progress reported');
+  });
+
+  // ================= video (validation, then optional ffmpeg) =================
+  await test('video: trim/frame argument validation (before ffmpeg)', async () => {
+    const fake = new File([new Uint8Array(8)], 'x.mp4', { type: 'video/mp4' });
+    await throwsAsync(() => Konversi.videoTrim(fake, 5, 2), /end must be after start/);
+    await throwsAsync(() => Konversi.videoTrim(fake, -1, 2), /start must be/);
+    await throwsAsync(() => Konversi.videoFrame(fake, -0.5, 'png'), /frame time/);
+    await throwsAsync(() => Konversi.videoFrame(fake, 0, 'bmp'), /png or jpg/);
+    await throwsAsync(() => Konversi.videoTrim(new File(['hi'], 'x.txt', { type: 'text/plain' }), 0, 1), /supports MP4/);
+  });
+
+  if (new URLSearchParams(location.search).has('video')) {
+    state.video = 'running';
+    async function recordWebm(seconds = 1.8) {
+      const c = document.createElement('canvas');
+      c.width = 320; c.height = 180;
+      c.style.cssText = 'position:fixed;left:0;top:0;width:320px;height:180px;opacity:.01;pointer-events:none;z-index:-1';
+      document.body.append(c);
+      const x = c.getContext('2d');
+      const stream = c.captureStream(30);
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8') ? 'video/webm;codecs=vp8' : 'video/webm';
+      const rec = new MediaRecorder(stream, { mimeType: mime });
+      const chunks = [];
+      rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+      const stopped = new Promise(res => { rec.onstop = res; });
+      const t0 = performance.now();
+      const draw = () => {
+        const t = (performance.now() - t0) / 1000;
+        x.fillStyle = `hsl(${Math.floor(t * 120)},60%,45%)`; x.fillRect(0, 0, 320, 180);
+        x.fillStyle = '#fff'; x.font = 'bold 42px sans-serif'; x.fillText('TEST', 100, 112);
+        return t;
+      };
+      draw();
+      rec.start(100);
+      await new Promise(res => {
+        const iv = setInterval(() => { if (draw() >= seconds) { clearInterval(iv); res(); } }, 33);
+      });
+      rec.stop(); await stopped;
+      stream.getTracks().forEach(tr => tr.stop());
+      c.remove();
+      return new File(chunks, 'synthetic.webm', { type: 'video/webm' });
+    }
+
+    await test('video: trim synthetic WebM, then grab JPG + PNG frames (ffmpeg)', async () => {
+      const src = await recordWebm(1.8);
+      ok(src.size > 1000, 'recorded webm size ' + src.size);
+      const trimmed = await Konversi.videoTrim(src, 0.2, 1.2);
+      eq(trimmed.type, 'video/webm');
+      ok(trimmed.size > 1000, 'trimmed size ' + trimmed.size);
+      const tb = await bytesOf(trimmed);
+      ok(startsWith(tb, [0x1a, 0x45, 0xdf, 0xa3]), 'trimmed output is EBML/WebM');
+      const tfile = new File([trimmed], 'trimmed.webm', { type: 'video/webm' });
+      const jpg = await Konversi.videoFrame(tfile, 0.05, 'jpg');
+      eq(jpg.type, 'image/jpeg');
+      const jb = await bytesOf(jpg);
+      ok(startsWith(jb, [0xff, 0xd8, 0xff]), 'JPEG signature');
+      ok(jb.byteLength > 1000, 'jpeg bytes ' + jb.byteLength);
+      const png = await Konversi.videoFrame(src, 0.9, 'png');
+      eq(png.type, 'image/png');
+      const pb = await bytesOf(png);
+      ok(startsWith(pb, [0x89, 0x50, 0x4e, 0x47]), 'PNG signature');
+      ok(pb.byteLength > 1000, 'png bytes ' + pb.byteLength);
+    });
+    state.video = 'done';
+  } else {
+    log.push('SKIP video ffmpeg tests (add ?video to the URL to run them)');
+    out.textContent = log.join('\n');
+  }
+
+  OCRTools.terminate();
+  state.done = true;
+  summary.textContent = `${state.pass} passed, ${state.fail} failed${state.fail ? '' : ' ✓'}`;
+})();
+</script>
+</body>
+</html>

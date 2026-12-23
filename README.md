@@ -18,6 +18,10 @@ The home page (`index.html`) is a searchable hub. The converter now lives at `co
 | `redact.html` | True PDF redaction: draw black boxes, pages flattened so the text is gone |
 | `audiotools.html` | Waveform view, region trim, merge, normalize → WAV or MP3 |
 | `recorder.html` | Microphone → WAV/MP3, webcam → PNG/JPG, screen → WebM |
+| `diff.html` | Compare two texts: side-by-side or unified diff, word-level highlights, .diff export |
+| `tts.html` | Read text aloud with browser/OS voices; rate, pitch, volume, pause/stop |
+| `videotool.html` | Trim a video without re-encoding (ffmpeg.wasm), or save a PNG/JPG frame |
+| `ocr.html` | OCR images and PDF pages to editable text (Tesseract.js, English) |
 | `cpp.html` | C++ → Windows .exe via GitHub Actions (needs your own PAT) |
 
 
@@ -161,10 +165,37 @@ chrome, one standalone core file per toolkit (`pdftools.js`, `audiotools.js`), p
   sharing while recording; the resulting WebM is playable in Chromium browsers (Safari may not decode VP9/VP8
   MediaRecorder WebM).
 
+## Tool pages (Wave 3)
+
+Wave 3 adds OCR, video trim/frame, text-to-speech and a diff viewer, built on the same stack — `assets/tool.css`
+for chrome, one standalone core file per toolkit (`ocrtools.js`, `ttstools.js`, `difftools.js`, plus video helpers
+exported from `konversi.js`). OCR assets are vendored under `assets/vendor/tesseract/`; the ffmpeg core still
+comes hash-pinned from jsDelivr (fetched on first use). Still no uploads, no accounts, no server.
+
+- **OCR** (`ocr.html`): PNG/JPG/WebP/BMP/GIF or PDF input. Tesseract.js 6.0.1 + WASM core 6.0.0 + English
+  tessdata_fast 4.1.0 model, ~6 MB vendored and cached after the first run. PDFs are rendered page by page at
+  2× (capped at 3000 px) and each page is OCR'd sequentially; the text box is editable and can be copied or
+  downloaded as `.txt`. English only, no layout/tables/handwriting recovery; rotated or low-contrast scans may
+  come out imperfect. PDFs are not previewed, only the first image file is.
+- **Video trim & frame** (`videotool.html`): trim a clip with ffmpeg.wasm stream copy (`-c copy`) — no re-encode,
+  so it is fast and lossless but cuts snap to the nearest keyframe; output keeps the input codec/container (MP4,
+  M4V, MOV, WebM, MKV, OGV, AVI). Frame export grabs one frame at a chosen time as PNG or JPG (960×540 sample
+  works fine). First use downloads the ~30 MB ffmpeg core from jsDelivr after SHA-256 verification; large or
+  long videos are limited by browser/WASM memory.
+- **Text to speech** (`tts.html`): Web Speech API only — no audio file is produced or downloaded. Text is split
+  into ~180-character chunks queued as separate utterances; pick a browser/OS voice, adjust rate (0.5–2×),
+  pitch (0–2) and volume (0–100%), with Speak/Pause/Resume/Stop. Voices and availability depend on the browser
+  and OS (Chrome/Edge on Windows expose SAPI voices; headless Chromium refuses speech without a user gesture).
+- **Diff viewer** (`diff.html`): paste text or load `.txt` files; line diff via Myers, CRLF normalised, one
+  trailing newline ignored. Side-by-side view pairs deletions/additions with line numbers, unified view shows
+  context hunks, word-level inline highlights mark changed words, and the unified patch can be copied or
+  downloaded as `.diff`. Very large edit distances (>3000) are rejected with a "compare smaller sections"
+  message instead of hanging the tab.
+
 ### Roadmap (locked waves)
 
-Wave 2 is done (above). Wave 3: OCR (Tesseract WASM), video trim/frame via ffmpeg, TTS (Web Speech API),
-diff viewer. Deliberately out of scope for all waves: accounts/cloud, exchange rates, AI APIs, any backend.
+Waves 1–3 are done (above). Deliberately out of scope for all waves: accounts/cloud, exchange rates, AI APIs,
+any backend.
 
 ## Run locally
 
@@ -178,5 +209,8 @@ numbers, watermark, text, replace, compress, split, merge). `toolstest.html` run
 Wave 1 core files (text toolkit, image toolkit incl. EXIF strip + palette + favicon pack, ZIP deflate
 extract, QR encode → decode roundtrip). `w2test.html` runs 18 assertions for the Wave 2 cores (page-order
 parsing, organize, split ZIP, merge, images → PDF, raster redaction, WAV/MP3 encode, trim, normalize,
-resample, concat).
-Video tests are opt-in because they download the ffmpeg core: `selftest.html?ffmpeg` (needs `_t/sample.mp4`).
+resample, concat). `w3test.html` runs 14 assertions for the Wave 3 cores (diff ops/stats/side rows/inline/hunks,
+TTS chunking/voices and a stubbed sequential-speak queue, OCR on canvas + PNG + two-page PDF, video trim/frame
+argument validation); with `?video` it runs 15, adding real FFmpeg trim/frame checks on a synthetic WebM clip.
+Video tests are opt-in because they download the ffmpeg core: `selftest.html?ffmpeg` (needs `_t/sample.mp4`) and
+`w3test.html?video` (synthesises a WebM clip in a canvas and records it with MediaRecorder).
