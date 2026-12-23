@@ -264,7 +264,8 @@
       c.style.cssText = 'position:fixed;left:0;top:0;width:320px;height:180px;opacity:.01;pointer-events:none;z-index:-1';
       document.body.append(c);
       const x = c.getContext('2d');
-      const stream = c.captureStream(30);
+      const stream = c.captureStream(0);
+      const track = stream.getVideoTracks()[0];
       const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8') ? 'video/webm;codecs=vp8' : 'video/webm';
       const rec = new MediaRecorder(stream, { mimeType: mime });
       const chunks = [];
@@ -275,10 +276,12 @@
         const t = (performance.now() - t0) / 1000;
         x.fillStyle = `hsl(${Math.floor(t * 120)},60%,45%)`; x.fillRect(0, 0, 320, 180);
         x.fillStyle = '#fff'; x.font = 'bold 42px sans-serif'; x.fillText('TEST', 100, 112);
+        if (track.requestFrame) track.requestFrame();
         return t;
       };
       draw();
       rec.start(100);
+      await new Promise(res => setTimeout(res, 50));
       await new Promise(res => {
         const iv = setInterval(() => { if (draw() >= seconds) { clearInterval(iv); res(); } }, 33);
       });
