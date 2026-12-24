@@ -548,20 +548,39 @@ body.win-max .rail { display: none; }
 .pv-bigicon { animation: pv-drift 9s ease-in-out infinite; }
 .pv-icon { animation: pv-in .26s cubic-bezier(.2, .9, .25, 1) backwards; }
 
-/* ---------- desktop wallpaper ---------- */
+/* ---------- desktop wallpaper: stationery pattern ---------- */
 body.desk {
   background-color: var(--bg);
   background-image:
-    radial-gradient(ellipse 70% 55% at 16% -4%, rgba(255, 179, 35, .26), transparent 62%),
-    radial-gradient(ellipse 60% 55% at 102% 104%, rgba(57, 120, 232, .13), transparent 58%),
-    radial-gradient(rgba(37, 37, 37, .15) 1px, transparent 1.4px),
-    linear-gradient(rgba(37, 37, 37, .05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(37, 37, 37, .05) 1px, transparent 1px),
+    radial-gradient(ellipse 70% 55% at 16% -4%, rgba(255, 179, 35, .24), transparent 62%),
+    radial-gradient(ellipse 60% 55% at 102% 104%, rgba(57, 120, 232, .12), transparent 58%),
     var(--grain);
-  background-size: auto, auto, 16px 16px, 64px 64px, 64px 64px, auto;
-  background-position: 0 0, 0 0, 0 0, -1px -1px, -1px -1px, 0 0;
   background-attachment: fixed;
 }
+body.desk::before {
+  content: "";
+  position: fixed;
+  inset: -400px;
+  z-index: 0;
+  pointer-events: none;
+  background: url("wallpaper-light.svg") repeat;
+  background-size: 300px 300px;
+  animation: wall-drift 140s linear infinite;
+  will-change: transform;
+}
+@keyframes wall-drift {
+  to { transform: translate3d(300px, 300px, 0); }
+}
+.deskarea, body.desk > footer { position: relative; z-index: 1; }
+.desk-doodle { z-index: 2; }
+
+/* compact rails so all 15 shortcuts fit */
+.rail { gap: 6px; padding-top: 10px; }
+.rail-right { padding-top: 26px; }
+.shortcut { padding: 4px 4px 3px; gap: 3px; }
+.shortcut-ico { width: 54px; height: 46px; }
+.shortcut-ico .folder { width: 54px; height: 46px; }
+.shortcut-ico .glyph { left: 15px; top: 15px; width: 23px; height: 23px; }
 
 /* preview card stays a light orange card in both themes */
 .preview-card { --ink: #252525; --accent-edge: #c58a18; --window: #fffdf8; }
@@ -570,13 +589,11 @@ body.desk {
 /* dark desktop */
 html[data-theme="dark"] body.desk {
   background-image:
-    radial-gradient(ellipse 70% 55% at 16% -4%, rgba(255, 179, 35, .16), transparent 62%),
-    radial-gradient(ellipse 60% 55% at 102% 104%, rgba(138, 182, 255, .09), transparent 58%),
-    radial-gradient(rgba(255, 240, 200, .10) 1px, transparent 1.4px),
-    linear-gradient(rgba(255, 240, 200, .035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 240, 200, .035) 1px, transparent 1px),
+    radial-gradient(ellipse 70% 55% at 16% -4%, rgba(255, 179, 35, .15), transparent 62%),
+    radial-gradient(ellipse 60% 55% at 102% 104%, rgba(138, 182, 255, .08), transparent 58%),
     var(--grain);
 }
+html[data-theme="dark"] body.desk::before { background-image: url("wallpaper-dark.svg"); }
 html[data-theme="dark"] .shortcut:hover { background: rgba(255, 253, 248, .07); }
 html[data-theme="dark"] .appwin { border-color: #4b4331; box-shadow: 0 10px 26px -18px rgba(0, 0, 0, .8), 0 2px 0 rgba(0, 0, 0, .35); }
 html[data-theme="dark"] .hero-note { box-shadow: 3px 3px 0 rgba(0, 0, 0, .35); }

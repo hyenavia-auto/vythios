@@ -331,3 +331,21 @@ html[data-theme="dark"] .seg a[aria-current="page"] { background: #342f22; }
 html[data-theme="dark"] .preview { background: repeating-conic-gradient(#201d16 0 25%, #262219 0 50%) 0 0 / 16px 16px; }
 html[data-theme="dark"] button.danger { border-color: #7a4a44; box-shadow: 0 3px 0 #7a4a44; }
 html[data-theme="dark"] button.danger:hover:not(:disabled) { background: #38211f; border-color: #ff9187; box-shadow: 0 4px 0 #7a4a44; }
+
+/* ---------- back-to-home button on tool pages ---------- */
+.menu-home {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 32px; padding: 0 10px 0 7px; margin-right: 6px;
+  color: var(--accent-ink); background: var(--accent);
+  border: 1.5px solid var(--ink); border-radius: 6px;
+  box-shadow: 0 2px 0 var(--accent-edge);
+  font-size: 12.5px; font-weight: 800; letter-spacing: -.01em; text-decoration: none;
+}
+.menu-home:hover { color: var(--accent-ink); background: var(--accent-hover); }
+.menu-home:active { transform: translateY(2px); box-shadow: none; }
+.menu-home svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+html[data-theme="dark"] .menu-home { border-color: #221906; box-shadow: 0 2px 0 #7a520a; }
+@media (max-width: 760px) {
+  .menu-home { padding: 0 7px; margin-right: 3px; }
+  .menu-home span { display: none; }
+}

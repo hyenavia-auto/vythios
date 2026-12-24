@@ -15,6 +15,17 @@
     theme = t;
     root.dataset.theme = t;
     if (meta) meta.content = t === 'dark' ? '#17150f' : '#e9e7d8';
+    if (!document.body || !document.body.classList.contains('desk')) {
+      const bar = document.querySelector('.menubar');
+      if (bar && !bar.querySelector('.menu-home')) {
+        const a = document.createElement('a');
+        a.className = 'menu-home';
+        a.href = 'index.html';
+        a.setAttribute('aria-label', 'Back to home');
+        a.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l-7 7 7 7"/></svg><span>Home</span>';
+        bar.insertBefore(a, bar.querySelector('.brand') || bar.firstChild);
+      }
+    }
     const b = document.getElementById('themeBtn');
     if (b) {
       b.innerHTML = t === 'dark' ? SUN : MOON;
