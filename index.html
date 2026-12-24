@@ -111,7 +111,7 @@
                 <path d="M218 232 q17 -6 34 0"/>
                 <path d="M88 236 q9 -4 18 0"/>
               </g>
-              <g transform="rotate(9 262 88)">
+              <g class="m-paper" transform="rotate(9 262 88)">
                 <path d="M214 22 Q212 18 218 18 H276 L306 48 V152 Q306 158 300 158 H218 Q212 158 212 152 Z" fill="#fffdf8" stroke="#252525" stroke-width="2.6" stroke-linejoin="round"/>
                 <path d="M274 18 V48 H306" fill="#f5f4eb" stroke="#252525" stroke-width="2.6" stroke-linejoin="round"/>
                 <text x="229" y="78" font-family="Archivo, Arial, sans-serif" font-size="18" font-weight="800" fill="#252525" letter-spacing="-.5">PDF</text>
@@ -135,10 +135,12 @@
               <path d="M152 157 Q167 174 182 157" fill="none" stroke="#252525" stroke-width="3" stroke-linecap="round"/>
               <path d="M47 148 Q27 140 18 121" fill="none" stroke="#252525" stroke-width="3" stroke-linecap="round"/>
               <circle cx="14" cy="115" r="8.5" fill="#fffdf8" stroke="#252525" stroke-width="2.4"/>
-              <path d="M296 163 Q316 158 321 178" fill="none" stroke="#252525" stroke-width="3" stroke-linecap="round"/>
-              <circle cx="322" cy="184" r="8.5" fill="#fffdf8" stroke="#252525" stroke-width="2.4"/>
-              <path d="M50 36 l5 10 10 5 -10 5 -5 10 -5 -10 -10 -5 10 -5 z" fill="#ffb323" stroke="#252525" stroke-width="2" stroke-linejoin="round"/>
-              <path d="M304 26 l3 6 6 3 -6 3 -3 6 -3 -6 -6 -3 6 -3 z" fill="#e76c69" stroke="#252525" stroke-width="1.8" stroke-linejoin="round"/>
+              <g class="m-arm">
+                <path d="M296 163 Q316 158 321 178" fill="none" stroke="#252525" stroke-width="3" stroke-linecap="round"/>
+                <circle cx="322" cy="184" r="8.5" fill="#fffdf8" stroke="#252525" stroke-width="2.4"/>
+              </g>
+              <path class="m-spark m-spark1" d="M50 36 l5 10 10 5 -10 5 -5 10 -5 -10 -10 -5 10 -5 z" fill="#ffb323" stroke="#252525" stroke-width="2" stroke-linejoin="round"/>
+              <path class="m-spark m-spark2" d="M304 26 l3 6 6 3 -6 3 -3 6 -3 -6 -6 -3 6 -3 z" fill="#e76c69" stroke="#252525" stroke-width="1.8" stroke-linejoin="round"/>
               <path d="M34 204 q8 -4 16 0" fill="none" stroke="#c58a18" stroke-width="2.4" stroke-linecap="round"/>
             </svg>
             <div class="hero-note"><span>Runs in this tab</span><b>Nothing is uploaded.</b></div>
@@ -386,8 +388,12 @@
     }));
     pvOpen.href = card.getAttribute('href');
     pvOpen.textContent = card.dataset.cta;
+    preview.classList.remove('swap');
+    void preview.offsetWidth;
+    preview.classList.add('swap');
   }
 
+  cards.forEach((c, i) => c.style.setProperty('--i', i));
   for (const c of cards) {
     c.addEventListener('pointerenter', () => select(c));
     c.addEventListener('focus', () => select(c));

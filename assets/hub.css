@@ -494,3 +494,56 @@ body.win-max .rail { display: none; }
   .hero-copy p { font-size: 13.5px; }
   .closed-box { padding: 22px 16px; }
 }
+
+/* ---------- motion: desktop comes alive ---------- */
+@keyframes mascot-float { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-5px) rotate(-.6deg); } }
+@keyframes arm-wave { 0%, 100% { transform: rotate(0); } 42% { transform: rotate(-12deg); } 58% { transform: rotate(5deg); } }
+@keyframes spark { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.55); opacity: .4; } }
+@keyframes paper-sway { 0%, 100% { rotate: 0deg; } 50% { rotate: -2.2deg; } }
+@keyframes note-bob { 0%, 100% { transform: rotate(-3.5deg) translateY(0); } 50% { transform: rotate(-2deg) translateY(-4px); } }
+@keyframes hl-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes rail-in { from { opacity: 0; transform: translateY(-8px) scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes tool-in { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+@keyframes pv-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes pv-drift { 0%, 100% { transform: rotate(-8deg) scale(1); } 50% { transform: rotate(-3deg) scale(1.05); } }
+@keyframes doodle-sway { 0%, 100% { transform: rotate(-1.4deg); } 50% { transform: rotate(1.6deg); } }
+
+.hero-art .mascot { animation: mascot-float 4.6s ease-in-out infinite; }
+.mascot .m-arm { transform-box: view-box; transform-origin: 296px 163px; animation: arm-wave 3.4s ease-in-out infinite; }
+.mascot .m-paper { transform-box: fill-box; transform-origin: 50% 50%; animation: paper-sway 4.2s ease-in-out infinite; }
+.mascot .m-spark { transform-box: fill-box; transform-origin: 50% 50%; animation: spark 2.2s ease-in-out infinite; }
+.mascot .m-spark2 { animation-delay: .9s; }
+.hero-note { animation: note-bob 5.2s ease-in-out infinite; }
+.hero-copy h1 { animation: rise .42s cubic-bezier(.2, .9, .25, 1) both; }
+.hero-copy h1 .hl { animation: hl-in .46s cubic-bezier(.2, .9, .25, 1) .16s backwards; }
+.hero-copy p { animation: rise .42s cubic-bezier(.2, .9, .25, 1) .08s backwards; }
+.hero-actions { animation: rise .42s cubic-bezier(.2, .9, .25, 1) .14s backwards; }
+.hero-links { animation: rise .42s cubic-bezier(.2, .9, .25, 1) .2s backwards; }
+.shortcut { animation: rail-in .34s cubic-bezier(.2, .9, .25, 1) backwards; }
+.rail .shortcut:nth-child(1) { animation-delay: .05s; }
+.rail .shortcut:nth-child(2) { animation-delay: .1s; }
+.rail .shortcut:nth-child(3) { animation-delay: .15s; }
+.rail .shortcut:nth-child(4) { animation-delay: .2s; }
+.rail-right .shortcut:nth-child(1) { animation-delay: .12s; }
+.rail-right .shortcut:nth-child(2) { animation-delay: .17s; }
+.rail-right .shortcut:nth-child(3) { animation-delay: .22s; }
+.rail-right .shortcut:nth-child(4) { animation-delay: .27s; }
+.shortcut-ico .glyph { transition: transform .16s ease; }
+.shortcut:hover .shortcut-ico .glyph { transform: rotate(-5deg) scale(1.06); }
+.shortcut:active .shortcut-ico { transform: translateY(1px); }
+.desk-doodle { transform-origin: 50% 100%; animation: doodle-sway 6.5s ease-in-out infinite; }
+.tool { animation: tool-in .3s cubic-bezier(.2, .9, .25, 1) backwards; animation-delay: calc(var(--i, 0) * 22ms + 120ms); }
+.tool:hover .tile { transform: translateY(-1px) rotate(-2deg); }
+.tile { transition: transform .14s ease; }
+.preview-card.swap .pv-top,
+.preview-card.swap .pv-name,
+.preview-card.swap .pv-desc,
+.preview-card.swap .pv-points,
+.preview-card.swap .pv-foot { animation: pv-in .26s cubic-bezier(.2, .9, .25, 1) backwards; }
+.preview-card.swap .pv-name { animation-delay: .03s; }
+.preview-card.swap .pv-desc { animation-delay: .06s; }
+.preview-card.swap .pv-points { animation-delay: .09s; }
+.preview-card.swap .pv-foot { animation-delay: .12s; }
+.pv-bigicon { animation: pv-drift 9s ease-in-out infinite; }
+.pv-icon { animation: pv-in .26s cubic-bezier(.2, .9, .25, 1) backwards; }
