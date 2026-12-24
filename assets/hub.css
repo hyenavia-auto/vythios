@@ -548,57 +548,20 @@ body.win-max .rail { display: none; }
 .pv-bigicon { animation: pv-drift 9s ease-in-out infinite; }
 .pv-icon { animation: pv-in .26s cubic-bezier(.2, .9, .25, 1) backwards; }
 
-/* ---------- desktop finish: wallpaper, rails, widgets, taskbar ---------- */
+/* ---------- desktop wallpaper ---------- */
 body.desk {
+  background-color: var(--bg);
   background-image:
-    radial-gradient(rgba(37, 37, 37, .13) 1px, transparent 1.3px),
+    radial-gradient(ellipse 70% 55% at 16% -4%, rgba(255, 179, 35, .26), transparent 62%),
+    radial-gradient(ellipse 60% 55% at 102% 104%, rgba(57, 120, 232, .13), transparent 58%),
+    radial-gradient(rgba(37, 37, 37, .15) 1px, transparent 1.4px),
+    linear-gradient(rgba(37, 37, 37, .05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(37, 37, 37, .05) 1px, transparent 1px),
     var(--grain);
-  background-size: 18px 18px, auto;
-  padding-bottom: 42px;
+  background-size: auto, auto, 16px 16px, 64px 64px, 64px 64px, auto;
+  background-position: 0 0, 0 0, 0 0, -1px -1px, -1px -1px, 0 0;
+  background-attachment: fixed;
 }
-.deskarea { padding-bottom: 20px; }
-.rail { gap: 6px; padding-top: 10px; }
-.rail-right { padding-top: 26px; }
-.shortcut { padding: 4px 4px 3px; gap: 3px; }
-.shortcut-ico { width: 54px; height: 46px; }
-.shortcut-ico .folder { width: 54px; height: 46px; }
-.shortcut-ico .glyph { left: 15px; top: 15px; width: 23px; height: 23px; }
-.desk-doodle { bottom: 46px; }
-
-.desk-note {
-  width: 84px; margin-top: 14px; padding: 9px 8px 8px;
-  color: #252525; background: #ffe27a;
-  border: 1.5px solid #252525; border-radius: 3px;
-  box-shadow: 2px 3px 0 rgba(37, 37, 37, .22);
-  font-size: 10.5px; line-height: 1.35; font-weight: 600;
-  transform: rotate(-2.5deg);
-}
-.desk-note::before {
-  content: ""; position: absolute; width: 36px; height: 12px; margin: -17px 0 0 18px;
-  background: rgba(255, 253, 248, .62); border: 1px solid rgba(37, 37, 37, .18);
-  transform: rotate(3deg);
-}
-.desk-note b { display: block; font-size: 12px; font-weight: 800; margin-bottom: 2px; letter-spacing: -.01em; }
-
-.taskbar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
-  display: flex; align-items: center; gap: 12px;
-  min-height: 38px; padding: 4px 14px;
-  background: var(--paper);
-  border-top: 1.5px solid var(--line-strong);
-  box-shadow: 0 -2px 0 rgba(37, 37, 37, .08);
-  font-size: 11.5px; color: var(--dim);
-}
-.tb-start {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 4px 9px; color: var(--ink); background: var(--accent);
-  border: 1.5px solid var(--ink); border-radius: 5px;
-  font-size: 11.5px; font-weight: 800; letter-spacing: -.02em; text-decoration: none;
-}
-.tb-start:hover { color: var(--ink); background: var(--accent-hover); }
-.tb-start svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.tb-msg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.tb-clock { margin-left: auto; white-space: nowrap; color: var(--ink-2); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* preview card stays a light orange card in both themes */
 .preview-card { --ink: #252525; --accent-edge: #c58a18; --window: #fffdf8; }
@@ -607,7 +570,11 @@ body.desk {
 /* dark desktop */
 html[data-theme="dark"] body.desk {
   background-image:
-    radial-gradient(rgba(255, 240, 200, .08) 1px, transparent 1.3px),
+    radial-gradient(ellipse 70% 55% at 16% -4%, rgba(255, 179, 35, .16), transparent 62%),
+    radial-gradient(ellipse 60% 55% at 102% 104%, rgba(138, 182, 255, .09), transparent 58%),
+    radial-gradient(rgba(255, 240, 200, .10) 1px, transparent 1.4px),
+    linear-gradient(rgba(255, 240, 200, .035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 240, 200, .035) 1px, transparent 1px),
     var(--grain);
 }
 html[data-theme="dark"] .shortcut:hover { background: rgba(255, 253, 248, .07); }
@@ -616,12 +583,3 @@ html[data-theme="dark"] .hero-note { box-shadow: 3px 3px 0 rgba(0, 0, 0, .35); }
 html[data-theme="dark"] .chip:hover { background: #2b271d; }
 html[data-theme="dark"] .chip[aria-pressed="true"] { background: #342f22; border-color: #524a37; }
 html[data-theme="dark"] .wc:hover { background: #2b271d; }
-html[data-theme="dark"] .taskbar { box-shadow: 0 -2px 0 rgba(0, 0, 0, .35); }
-html[data-theme="dark"] .tb-start { border-color: #221906; }
-
-@media (max-width: 1023px) {
-  body.desk { padding-bottom: 0; }
-  .taskbar { display: none; }
-  .desk-note { display: none; }
-  .desk-doodle { bottom: 12px; }
-}

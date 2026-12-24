@@ -1,4 +1,4 @@
-/* Vythios — light/dark desktop theme + taskbar clock. No dependencies. */
+/* Vythios — light/dark desktop theme. No dependencies. */
 (() => {
   const K = 'vy_theme';
   const root = document.documentElement;
@@ -39,14 +39,6 @@
       b.addEventListener('click', () => apply(theme === 'dark' ? 'light' : 'dark', true));
       bar.insertBefore(b, bar.firstChild);
       apply(theme, false);
-    }
-    const clock = document.getElementById('deskClock');
-    if (clock) {
-      const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
-      const date = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-      const tick = () => { const d = new Date(); clock.textContent = date.format(d) + ' · ' + time.format(d); };
-      tick();
-      setInterval(tick, 10000);
     }
   }
 
