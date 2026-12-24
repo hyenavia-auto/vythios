@@ -4,31 +4,36 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vythios — Redact PDF</title>
-<meta name="theme-color" content="#0b0d0e">
+<meta name="theme-color" content="#e9e7d8">
 <link rel="icon" href="assets/favicon.ico" sizes="any">
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="assets/base.css">
 <link rel="stylesheet" href="assets/tool.css">
 <style>
   main { display: flex; flex-direction: column; gap: 14px; }
-  .stage { margin-top: 12px; display: flex; justify-content: center; background: #0e1214; border: 1px solid var(--line); border-radius: 10px; padding: 8px; max-height: 78vh; overflow: auto; }
-  #rcv { max-width: 100%; height: auto; touch-action: none; cursor: crosshair; border-radius: 4px; box-shadow: 0 6px 24px -12px #000; display: block; }
+  .stage { margin-top: 12px; display: flex; justify-content: center; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 8px; max-height: 78vh; overflow: auto; }
+  #rcv { max-width: 100%; height: auto; touch-action: none; cursor: crosshair; border-radius: 4px; box-shadow: 0 4px 10px -6px rgba(37,37,37,.35); display: block; }
   #rstat { margin: 10px 0 0; font-size: 12.5px; }
 </style>
 </head>
 <body>
 
-<header>
-  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
-  <div>
-    <h1>Vythios<span>.</span> Redact PDF</h1>
-    <p>Black out sensitive areas for real — pages are flattened so covered text is gone.</p>
-  </div>
-  <nav class="seg" aria-label="Sections">
+<div class="menubar">
+  <a class="brand" href="index.html" aria-label="Vythios home">Vythios<span>.</span></a>
+  <nav class="menu-nav" aria-label="Sections">
     <a href="index.html">Tools</a>
     <a href="convert.html">Convert</a>
     <a href="editor.html">PDF editor</a>
   </nav>
+  <div class="menu-right"><a class="menu-source" href="https://github.com/hyenavia-auto/vythios" rel="noopener">Source</a></div>
+</div>
+<header class="winhead">
+  <a class="winhead-mark" style="--wc:#f2a19d" href="index.html" aria-label="All tools"><svg aria-hidden="true"><use href="assets/icons.svg#i-redact"/></svg></a>
+  <div class="winhead-text">
+    <h1>Redact PDF</h1>
+    <p>Black out sensitive areas for real — pages are flattened so covered text is gone.</p>
+  </div>
+  <span class="winhead-tag">Files · local</span>
 </header>
 
 <main>

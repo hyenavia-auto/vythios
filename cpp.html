@@ -3,42 +3,52 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
 <title>Vythios — C++ → EXE</title>
+<meta name="description" content="Compile a C++ source file to a Windows .exe with GitHub Actions, using your own fine-grained token.">
+<meta name="theme-color" content="#e9e7d8">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/tool.css">
 <style>
-:root { --bg:#0b0c0f; --panel:#12141a; --line:#262a33; --txt:#e8eaf0; --dim:#9aa1ae; --accent:#7c9cff; --ok:#54d18c; --bad:#ff7b72; }
-* { box-sizing: border-box; }
-body { margin:0; background:radial-gradient(1200px 600px at 20% -10%, #1b2030, var(--bg)); color:var(--txt);
-  font:14px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; min-height:100vh; }
-main { max-width: 980px; margin: 0 auto; padding: 28px 18px 60px; }
-h1 { font-size: 20px; margin: 0 0 4px; font-weight: 650; }
-p.sub { color: var(--dim); margin: 0 0 20px; font-size: 13px; }
-.card { background: color-mix(in srgb, var(--panel) 88%, transparent); border:1px solid var(--line);
-  border-radius: 14px; padding: 14px; backdrop-filter: blur(12px); margin-bottom: 14px; }
-label { display:block; font-size: 12px; color: var(--dim); margin-bottom: 6px; letter-spacing:.02em; }
-textarea, input[type=password] { width:100%; background:#0e1016; color:var(--txt); border:1px solid var(--line);
-  border-radius:10px; padding:10px 12px; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size:13px; }
-textarea { min-height: 300px; resize: vertical; tab-size: 2; }
-.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
-button { background: var(--accent); color:#0b0c0f; border:0; border-radius:9px; padding:9px 14px; font-weight:650;
-  cursor:pointer; font-size:13px; }
-button:disabled { opacity:.5; cursor: default; }
-button.ghost { background:transparent; color:var(--txt); border:1px solid var(--line); font-weight:500; }
-#status { color: var(--dim); font-size:12.5px; }
-#status.err { color: var(--bad); }
-#status.ok { color: var(--ok); }
-pre { background:#0e1016; border:1px solid var(--line); border-radius:10px; padding:10px 12px; overflow:auto;
-  font-size:12px; max-height: 260px; white-space: pre-wrap; margin: 12px 0 0; }
-a { color: var(--accent); }
-.hint { color: var(--dim); font-size:12px; margin-top:8px; }
-.hint code { background:#0e1016; border:1px solid var(--line); border-radius:5px; padding:1px 5px; }
+  main label { display: block; margin-bottom: 6px; font-size: 11.5px; font-weight: 650; color: var(--dim); letter-spacing: .02em; }
+  #pat { width: 100%; font-family: var(--mono); font-size: 12.5px; }
+  #src { width: 100%; min-height: 300px; resize: vertical; tab-size: 2; }
+  .hint { color: var(--dim); font-size: 12px; margin-top: 8px; line-height: 1.6; }
+  .lede { margin: 0; color: var(--dim); font-size: 12.5px; line-height: 1.65; max-width: 90ch; }
+  #status { color: var(--dim); font-size: 12.5px; }
+  #status.err { color: var(--bad); }
+  #status.ok { color: var(--ok); }
+  #log { margin: 0; max-height: 260px; overflow: auto; font: 12px/1.55 var(--mono); white-space: pre-wrap; word-break: break-word; }
+  #log:not([hidden]) { margin-top: 10px; }
+  #outcard .row { margin-top: 4px; }
+  #dl { min-height: 36px; padding: 7px 12px; font-size: 12.5px; }
+  #runpage { font-size: 12.5px; font-weight: 600; }
 </style>
 </head>
 <body>
+
+<div class="menubar">
+  <a class="brand" href="index.html" aria-label="Vythios home">Vythios<span>.</span></a>
+  <nav class="menu-nav" aria-label="Sections">
+    <a href="index.html">Tools</a>
+    <a href="convert.html">Convert</a>
+    <a href="editor.html">PDF editor</a>
+  </nav>
+  <div class="menu-right"><a class="menu-source" href="https://github.com/hyenavia-auto/vythios" rel="noopener">Source</a></div>
+</div>
+
+<header class="winhead">
+  <span class="winhead-mark" style="--wc:#ffd670" aria-hidden="true"><svg><use href="assets/icons.svg#i-code"/></svg></span>
+  <div class="winhead-text">
+    <h1>C++ → EXE</h1>
+    <p>Compile a C++ source file to a Windows .exe with GitHub Actions, using your own token.</p>
+  </div>
+  <span class="winhead-tag">Code · GitHub Actions</span>
+</header>
+
 <main>
-  <h1>C++ → EXE</h1>
-  <p class="sub"><a href="index.html">← All tools</a> · Source leaves your browser only when you press Compile: it is sent to your own GitHub Actions
-  runner, built with MinGW, and the .exe comes back as an artifact download.</p>
+  <p class="lede">Source leaves your browser only when you press Compile: it is sent to your own GitHub Actions runner, built with MinGW, and the .exe comes back as an artifact download.</p>
 
   <div class="card">
     <label for="pat">GitHub token (fine-grained PAT, this repository only, Actions: read and write)</label>
@@ -53,19 +63,23 @@ a { color: var(--accent); }
     <div class="hint">Up to 20,000 characters per build — larger sources exceed the GitHub dispatch payload and
       Windows environment-variable limits.</div>
     <div class="row">
-      <button id="go">Compile</button>
+      <button id="go" class="primary">Compile</button>
       <button id="rm" class="ghost">Forget token</button>
-      <span id="status"></span>
+      <span id="status" role="status"></span>
     </div>
     <pre id="log" hidden></pre>
   </div>
 
   <div class="card" id="outcard" hidden>
     <label>Result</label>
-    <div class="row"><a id="dl" href="#" download>Download build (zip)</a><a id="runpage" href="#" target="_blank" rel="noopener">Open the run</a></div>
+    <div class="row"><a id="dl" class="btn primary" href="#" download>Download build (zip)</a><a id="runpage" href="#" target="_blank" rel="noopener">Open the run</a></div>
     <div class="hint" id="outnote"></div>
   </div>
 </main>
+
+<footer>
+  Compiles through <code>cpp-build.yml</code> in <code>hyenavia-auto/vythios</code> with MinGW. The token is kept in this browser only.
+</footer>
 
 <script>
 (() => {

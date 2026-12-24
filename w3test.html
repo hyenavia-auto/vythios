@@ -4,18 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vythios — Wave 3 core tests</title>
-<meta name="theme-color" content="#0b0d0e">
+<meta name="theme-color" content="#e9e7d8">
 <link rel="icon" href="assets/favicon.ico" sizes="any">
 <link rel="stylesheet" href="assets/base.css">
 <link rel="stylesheet" href="assets/tool.css">
 </head>
 <body>
-<header>
-  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
-  <div><h1>Vythios<span>.</span> Wave 3 tests</h1><p>Diff, text-to-speech, OCR and (with <code>?video</code>) video trim/frame — run in the browser.</p></div>
+<div class="menubar">
+  <a class="brand" href="index.html" aria-label="Vythios home">Vythios<span>.</span></a>
+  <nav class="menu-nav" aria-label="Sections">
+    <a href="index.html">Tools</a>
+    <a href="convert.html">Convert</a>
+    <a href="editor.html">PDF editor</a>
+  </nav>
+  <div class="menu-right"><a class="menu-source" href="https://github.com/hyenavia-auto/vythios" rel="noopener">Source</a></div>
+</div>
+<header class="winhead">
+  <a class="winhead-mark" style="--wc:#8ab6ff" href="index.html" aria-label="All tools"><svg aria-hidden="true"><use href="assets/icons.svg#i-diff"/></svg></a>
+  <div class="winhead-text">
+    <h1>Wave 3 tests</h1>
+    <p>Diff, text-to-speech, OCR and (with <code>?video</code>) video trim/frame — run in the browser.</p>
+  </div>
+  <span class="winhead-tag">Tests · local</span>
 </header>
 <main><section class="card"><h2 id="summary">Running…</h2><pre id="log" class="mono" style="white-space:pre-wrap;font-size:12px;margin:0"></pre></section></main>
-<footer>Also see <a href="selftest.html" style="color:var(--accent)">selftest</a>, <a href="toolstest.html" style="color:var(--accent)">toolstest</a> (Wave 1), <a href="w2test.html" style="color:var(--accent)">w2test</a> (Wave 2). Add <code>?video</code> to also exercise ffmpeg trim and frame capture (downloads ~32 MB from jsDelivr).</footer>
+<footer>Also see <a href="selftest.html">selftest</a>, <a href="toolstest.html">toolstest</a> (Wave 1), <a href="w2test.html">w2test</a> (Wave 2). Add <code>?video</code> to also exercise ffmpeg trim and frame capture (downloads ~32 MB from jsDelivr).</footer>
 <script src="assets/zip.js"></script>
 <script src="assets/cdn.js"></script>
 <script src="editor.js"></script>

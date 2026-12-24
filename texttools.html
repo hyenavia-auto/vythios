@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vythios — Text toolkit</title>
-<meta name="theme-color" content="#0b0d0e">
+<meta name="theme-color" content="#e9e7d8">
 <link rel="icon" href="assets/favicon.ico" sizes="any">
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="assets/base.css">
@@ -20,17 +20,22 @@
 </head>
 <body>
 
-<header>
-  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
-  <div>
-    <h1>Vythios<span>.</span> Text toolkit</h1>
-    <p>JSON, CSV, Base64, URL, SHA-256, UUID, passwords and case — all local.</p>
-  </div>
-  <nav class="seg" aria-label="Sections">
+<div class="menubar">
+  <a class="brand" href="index.html" aria-label="Vythios home">Vythios<span>.</span></a>
+  <nav class="menu-nav" aria-label="Sections">
     <a href="index.html">Tools</a>
     <a href="convert.html">Convert</a>
     <a href="editor.html">PDF editor</a>
   </nav>
+  <div class="menu-right"><a class="menu-source" href="https://github.com/hyenavia-auto/vythios" rel="noopener">Source</a></div>
+</div>
+<header class="winhead">
+  <a class="winhead-mark" style="--wc:#d8a4e4" href="index.html" aria-label="All tools"><svg aria-hidden="true"><use href="assets/icons.svg#i-text"/></svg></a>
+  <div class="winhead-text">
+    <h1>Text toolkit</h1>
+    <p>JSON, CSV, Base64, URL, SHA-256, UUID, passwords and case — all local.</p>
+  </div>
+  <span class="winhead-tag">Text · local</span>
 </header>
 
 <main style="display:flex;flex-direction:column;gap:14px">

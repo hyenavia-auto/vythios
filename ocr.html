@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vythios — OCR (image &amp; PDF to text)</title>
-<meta name="theme-color" content="#0b0d0e">
+<meta name="theme-color" content="#e9e7d8">
 <link rel="icon" href="assets/favicon.ico" sizes="any">
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="assets/base.css">
@@ -19,17 +19,22 @@
 </head>
 <body>
 
-<header>
-  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
-  <div>
-    <h1>Vythios<span>.</span> OCR — image &amp; PDF to text</h1>
-    <p>Pull selectable text out of a picture or a scanned PDF with Tesseract, running in this tab. All local.</p>
-  </div>
-  <nav class="seg" aria-label="Sections">
+<div class="menubar">
+  <a class="brand" href="index.html" aria-label="Vythios home">Vythios<span>.</span></a>
+  <nav class="menu-nav" aria-label="Sections">
     <a href="index.html">Tools</a>
     <a href="convert.html">Convert</a>
     <a href="editor.html">PDF editor</a>
   </nav>
+  <div class="menu-right"><a class="menu-source" href="https://github.com/hyenavia-auto/vythios" rel="noopener">Source</a></div>
+</div>
+<header class="winhead">
+  <a class="winhead-mark" style="--wc:#8fd0a3" href="index.html" aria-label="All tools"><svg aria-hidden="true"><use href="assets/icons.svg#i-ocr"/></svg></a>
+  <div class="winhead-text">
+    <h1>OCR — image &amp; PDF to text</h1>
+    <p>Pull selectable text out of a picture or a scanned PDF with Tesseract, running in this tab. All local.</p>
+  </div>
+  <span class="winhead-tag">Files · local</span>
 </header>
 
 <main style="display:flex;flex-direction:column;gap:14px">
@@ -39,7 +44,7 @@
       <input id="ofile" type="file" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif,application/pdf,.png,.jpg,.jpeg,.webp,.bmp,.gif,.pdf" aria-label="Choose an image or PDF">
       <span id="oinfo" class="muted">No file loaded.</span>
     </div>
-    <img id="oprev" class="preview hidden" alt="Selected image preview">
+    <img id="oprev" class="preview hidden" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Selected image preview">
     <div class="row" style="margin-top:10px">
       <button id="ogo" class="primary" type="button" disabled>Recognize text</button>
       <button id="oclear" type="button">Clear</button>

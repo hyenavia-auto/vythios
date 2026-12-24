@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vythios — Diff viewer</title>
-<meta name="theme-color" content="#0b0d0e">
+<meta name="theme-color" content="#e9e7d8">
 <link rel="icon" href="assets/favicon.ico" sizes="any">
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="assets/base.css">
@@ -14,57 +14,62 @@
   @media (max-width: 700px) { .diffgrid { grid-template-columns: minmax(0, 1fr); } }
   .diffgrid textarea { width: 100%; min-height: 190px; resize: vertical; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; box-sizing: border-box; }
   .diffgrid input[type=file] { max-width: 100%; min-width: 0; }
-  .diffgrid h3 { margin: 0 0 6px; font-size: 13px; color: var(--ink-2); font-weight: 600; }
-  .diffview { margin-top: 10px; max-height: 560px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: rgba(9,12,14,.5); font-family: var(--mono); font-size: 12px; line-height: 1.55; }
+  .diffgrid h2 { margin: 0 0 6px; font-size: 13px; color: var(--ink-2); font-weight: 600; }
+  .diffview { margin-top: 10px; max-height: 560px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--window); font-family: var(--mono); font-size: 12px; line-height: 1.55; }
   .diffview:empty { display: none; }
-  .diffrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-bottom: 1px solid rgba(255,255,255,.04); }
+  .diffrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-bottom: 1px solid var(--line); }
   .diffrow:last-child { border-bottom: 0; }
   .dcell { display: flex; gap: 7px; padding: 1px 8px 1px 4px; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .dcell + .dcell { border-left: 1px solid var(--line); }
-  .dcell.del { background: rgba(255, 123, 114, .14); }
-  .dcell.ins { background: rgba(110, 231, 168, .12); }
-  .dcell.none { background: rgba(255, 255, 255, .025); }
+  .dcell.del { background: rgba(231, 108, 105, .18); }
+  .dcell.ins { background: rgba(99, 170, 121, .22); }
+  .dcell.none { background: rgba(37, 37, 37, .035); }
   .dln { flex: 0 0 27px; text-align: right; color: var(--dim); user-select: none; font-variant-numeric: tabular-nums; }
   .dtx { flex: 1 1 auto; min-width: 0; }
-  .wdel { background: rgba(255, 123, 114, .42); border-radius: 2px; }
-  .wins { background: rgba(110, 231, 168, .34); border-radius: 2px; }
+  .wdel { background: #f3b4ae; border-radius: 2px; }
+  .wins { background: #b5dfc0; border-radius: 2px; }
   .urow { display: flex; gap: 6px; padding: 1px 8px 1px 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .urow .ln { flex: 0 0 24px; text-align: right; color: var(--dim); user-select: none; font-variant-numeric: tabular-nums; }
   .urow .sg { flex: 0 0 10px; color: var(--dim); }
   .urow .tx { flex: 1 1 auto; min-width: 0; }
-  .urow.add { background: rgba(110, 231, 168, .12); }
+  .urow.add { background: rgba(99, 170, 121, .22); }
   .urow.add .sg { color: var(--ok); }
-  .urow.del { background: rgba(255, 123, 114, .14); }
+  .urow.del { background: rgba(231, 108, 105, .18); }
   .urow.del .sg { color: var(--bad); }
-  .diffpatch { margin-top: 10px; max-height: 560px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: rgba(9,12,14,.5); padding: 10px; font-family: var(--mono); font-size: 12px; line-height: 1.5; white-space: pre; max-width: 100%; }
+  .diffpatch { margin-top: 10px; max-height: 560px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--window); padding: 10px; font-family: var(--mono); font-size: 12px; line-height: 1.5; white-space: pre; max-width: 100%; }
   .diffpatch:empty { display: none; }
 </style>
 </head>
 <body>
 
-<header>
-  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
-  <div>
-    <h1>Vythios<span>.</span> Diff viewer</h1>
-    <p>Compare two texts line by line — side-by-side, unified view and a downloadable .diff patch. All local.</p>
-  </div>
-  <nav class="seg" aria-label="Sections">
+<div class="menubar">
+  <a class="brand" href="index.html" aria-label="Vythios home">Vythios<span>.</span></a>
+  <nav class="menu-nav" aria-label="Sections">
     <a href="index.html">Tools</a>
     <a href="convert.html">Convert</a>
     <a href="editor.html">PDF editor</a>
   </nav>
+  <div class="menu-right"><a class="menu-source" href="https://github.com/hyenavia-auto/vythios" rel="noopener">Source</a></div>
+</div>
+<header class="winhead">
+  <a class="winhead-mark" style="--wc:#d8a4e4" href="index.html" aria-label="All tools"><svg aria-hidden="true"><use href="assets/icons.svg#i-diff"/></svg></a>
+  <div class="winhead-text">
+    <h1>Diff viewer</h1>
+    <p>Compare two texts line by line — side-by-side, unified view and a downloadable .diff patch. All local.</p>
+  </div>
+  <span class="winhead-tag">Text · local</span>
 </header>
 
 <main style="display:flex;flex-direction:column;gap:14px">
   <section class="card">
     <div class="diffgrid">
       <div>
-        <h3>Original (A)</h3>
+        <h2>Original (A)</h2>
         <input id="fa" type="file" accept=".txt,.md,.json,.csv,.tsv,.js,.ts,.css,.html,.xml,.yml,.yaml,.log,text/*" aria-label="Load original text file">
         <textarea id="a" rows="10" spellcheck="false" autocapitalize="off" placeholder="Paste original text here…" aria-label="Original text"></textarea>
       </div>
       <div>
-        <h3>Changed (B)</h3>
+        <h2>Changed (B)</h2>
         <input id="fb" type="file" accept=".txt,.md,.json,.csv,.tsv,.js,.ts,.css,.html,.xml,.yml,.yaml,.log,text/*" aria-label="Load changed text file">
         <textarea id="b" rows="10" spellcheck="false" autocapitalize="off" placeholder="Paste changed text here…" aria-label="Changed text"></textarea>
       </div>

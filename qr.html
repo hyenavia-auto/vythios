@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vythios — QR tool</title>
-<meta name="theme-color" content="#0b0d0e">
+<meta name="theme-color" content="#e9e7d8">
 <link rel="icon" href="assets/favicon.ico" sizes="any">
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="assets/base.css">
@@ -15,23 +15,28 @@
   #gprev { display: block; width: 240px; max-width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); background: #fff; image-rendering: pixelated; }
   #gpayload { font-size: 11.5px; color: var(--dim); word-break: break-all; margin: 0; white-space: pre-wrap; max-height: 84px; overflow: auto; }
   #svid { width: 100%; max-height: 300px; border-radius: 10px; border: 1px solid var(--line); background: #000; }
-  #sres { font-family: var(--mono); font-size: 13px; white-space: pre-wrap; word-break: break-word; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: rgba(9,12,14,.5); }
+  #sres { font-family: var(--mono); font-size: 13px; white-space: pre-wrap; word-break: break-word; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--window); }
   #sres:empty { display: none; }
 </style>
 </head>
 <body>
 
-<header>
-  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
-  <div>
-    <h1>Vythios<span>.</span> QR tool</h1>
-    <p>Generate QR codes or scan them from an image or your camera.</p>
-  </div>
-  <nav class="seg" aria-label="Sections">
+<div class="menubar">
+  <a class="brand" href="index.html" aria-label="Vythios home">Vythios<span>.</span></a>
+  <nav class="menu-nav" aria-label="Sections">
     <a href="index.html">Tools</a>
     <a href="convert.html">Convert</a>
     <a href="editor.html">PDF editor</a>
   </nav>
+  <div class="menu-right"><a class="menu-source" href="https://github.com/hyenavia-auto/vythios" rel="noopener">Source</a></div>
+</div>
+<header class="winhead">
+  <a class="winhead-mark" style="--wc:#f8c16c" href="index.html" aria-label="All tools"><svg aria-hidden="true"><use href="assets/icons.svg#i-qr"/></svg></a>
+  <div class="winhead-text">
+    <h1>QR tool</h1>
+    <p>Generate QR codes or scan them from an image or your camera.</p>
+  </div>
+  <span class="winhead-tag">QR · local</span>
 </header>
 
 <main class="grid2">
@@ -85,7 +90,7 @@
       <span id="gstat" class="muted" role="status"></span>
     </div>
     <div class="row" id="gout" style="margin-top:12px; align-items:flex-start" hidden>
-      <img id="gprev" alt="Generated QR code preview" width="240" height="240">
+      <img id="gprev" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Generated QR code preview" width="240" height="240">
       <div style="display:flex;flex-direction:column;gap:8px;flex:1 1 160px;min-width:0">
         <div class="row">
           <button id="gpng" type="button">Download PNG</button>

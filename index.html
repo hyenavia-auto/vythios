@@ -5,220 +5,455 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vythios — browser toolbox</title>
 <meta name="description" content="Vythios: free browser tools for files, images, PDFs, text, QR codes and ZIP. No upload, no server, no account.">
-<meta name="theme-color" content="#0b0d0e">
+<meta name="theme-color" content="#e9e7d8">
 <link rel="icon" href="assets/favicon.ico" sizes="any">
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="assets/base.css">
 <link rel="stylesheet" href="assets/tool.css">
-<style>
-  .intro { padding: 8px 2px 0; }
-  .intro h2 { font-size: clamp(26px, 4.5vw, 38px); margin: 0 0 6px; letter-spacing: -.03em; line-height: 1.12; }
-  .intro h2 span { color: var(--accent); }
-  .intro p { margin: 0; color: var(--ink-2); font-size: 14px; max-width: 60ch; }
-
-  .toolsbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-  #q { flex: 1 1 260px; min-height: 40px; padding: 9px 14px; border-radius: 999px; font-size: 14px; }
-  .chips { display: flex; gap: 4px; flex-wrap: wrap; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: rgba(9,12,14,.45); }
-  .chip { min-height: 30px; padding: 4px 12px; border-radius: 999px; font-size: 12.5px; border: 1px solid transparent; background: transparent; color: var(--dim); }
-  .chip:hover { background: #171c1f; }
-  .chip[aria-pressed="true"] { background: var(--panel2); color: var(--ink); border-color: var(--line); }
-
-  .tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 12px; }
-  .tool {
-    position: relative; display: flex; flex-direction: column; gap: 4px; padding: 16px 15px 15px;
-    border-radius: 14px; text-decoration: none; color: var(--ink); overflow: hidden;
-    background: linear-gradient(165deg, rgba(255,255,255,.055), rgba(255,255,255,.012)), var(--glass);
-    border: 1px solid var(--glass-brd); backdrop-filter: var(--blur); box-shadow: var(--glass-hi);
-    transition: transform .16s, border-color .16s, background .16s;
-  }
-  .tool:hover { transform: translateY(-2px); border-color: var(--c, var(--accent)); }
-  .tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .tool .ico {
-    width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center;
-    font: 700 11px/1 var(--mono); letter-spacing: .02em; color: #0c0e10; background: var(--c, var(--accent));
-    box-shadow: 0 8px 22px -12px var(--c, var(--accent)); margin-bottom: 8px;
-  }
-  .tool strong { font-size: 16px; letter-spacing: -.01em; }
-  .tool .cat { position: absolute; top: 15px; right: 14px; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
-  .tool p { margin: 2px 0 0; color: var(--dim); font-size: 12.5px; line-height: 1.5; }
-  .tool .arrow { margin-top: auto; padding-top: 10px; color: var(--c, var(--accent)); font-size: 12.5px; font-weight: 600; }
-  #none { margin: 6px 2px 0; }
-  .credit { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
-</style>
+<link rel="stylesheet" href="assets/hub.css">
 </head>
-<body>
+<body class="desk">
+<a class="skip" href="#winbody">Skip to toolbox</a>
 
-<header>
-  <img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async">
-  <div>
-    <h1>Vythios<span>.</span> toolbox</h1>
-    <p>No upload, no server, no account — every tool runs inside this tab.</p>
-  </div>
-  <nav class="seg" aria-label="Sections">
+<div class="menubar">
+  <a class="brand" href="index.html" aria-label="Vythios home">Vythios<span>.</span></a>
+  <nav class="menu-nav" aria-label="Sections">
     <a href="index.html" aria-current="page">Tools</a>
     <a href="convert.html">Convert</a>
     <a href="editor.html">PDF editor</a>
   </nav>
-</header>
-
-<section class="intro">
-  <h2>Everything runs <span>in your browser.</span></h2>
-  <p>Files never leave your device. Pick a tool below, or search for what you need.</p>
-</section>
-
-<div class="toolsbar">
-  <input id="q" type="search" placeholder="Search tools — pdf, compress, hash, qr, favicon…" aria-label="Search tools" autocomplete="off">
-  <div class="chips" id="cats" role="group" aria-label="Filter by category">
-    <button type="button" class="chip" data-cat="all" aria-pressed="true">All</button>
-    <button type="button" class="chip" data-cat="files" aria-pressed="false">Files</button>
-    <button type="button" class="chip" data-cat="image" aria-pressed="false">Image</button>
-    <button type="button" class="chip" data-cat="audio" aria-pressed="false">Audio</button>
-    <button type="button" class="chip" data-cat="text" aria-pressed="false">Text</button>
-    <button type="button" class="chip" data-cat="qr" aria-pressed="false">QR</button>
-    <button type="button" class="chip" data-cat="code" aria-pressed="false">Code</button>
+  <div class="menu-right">
+    <a class="menu-source" href="https://github.com/hyenavia-auto/vythios" rel="noopener">Source</a>
   </div>
 </div>
 
-<main id="tools" class="tools" aria-live="polite">
-  <a class="tool" href="convert.html" data-cat="files" style="--c:#f5c451"
-     data-k="convert converter compress image audio video document pdf docx xlsx csv json mp4 mp3 webp png jpg size">
-    <span class="ico">CVT</span><span class="cat">Files</span>
-    <strong>Convert</strong>
-    <p>Compress images (max px, max KB) and convert images, audio, video, documents, subtitles and data formats.</p>
-    <span class="arrow">Open →</span>
-  </a>
-  <a class="tool" href="editor.html" data-cat="files" style="--c:#ff7b72"
-     data-k="pdf editor annotate sign fill forms rotate reorder redact pages merge split">
-    <span class="ico">PDF</span><span class="cat">Files</span>
-    <strong>PDF editor</strong>
-    <p>Reorder, rotate, annotate, redact and fill PDF forms — page by page, in the browser.</p>
-    <span class="arrow">Open →</span>
-  </a>
-  <a class="tool" href="pdftool.html" data-cat="files" style="--c:#ffa657"
-     data-k="pdf merge split extract organize reorder rotate page numbers watermark images to pdf">
-    <span class="ico">PDF+</span><span class="cat">Files</span>
-    <strong>PDF toolkit</strong>
-    <p>Merge PDFs, split ranges, extract or reorder pages, rotate, number, watermark, or turn images into a PDF.</p>
-    <span class="arrow">Open →</span>
-  </a>
-  <a class="tool" href="redact.html" data-cat="files" style="--c:#ff5c8a"
-     data-k="pdf redact redaction black out censor hide sensitive information flatten">
-    <span class="ico">RED</span><span class="cat">Files</span>
-    <strong>Redact PDF</strong>
-    <p>Draw black boxes over sensitive areas; pages are flattened so the hidden text is truly gone.</p>
-    <span class="arrow">Open →</span>
-  </a>
-  <a class="tool" href="ziptool.html" data-cat="files" style="--c:#7cb2ff"
-     data-k="zip unzip archive extract pack compress files folder">
-    <span class="ico">ZIP</span><span class="cat">Files</span>
-    <strong>ZIP tool</strong>
-    <p>Pack several files into one ZIP archive, or extract the contents of a ZIP you already have.</p>
-    <span class="arrow">Open →</span>
-  </a>
-  <a class="tool" href="imagetools.html" data-cat="image" style="--c:#6ee7a8"
-     data-k="image resize crop rotate flip exif metadata strip favicon ico palette colors base64 data url">
-    <span class="ico">IMG</span><span class="cat">Image</span>
-    <strong>Image toolkit</strong>
-    <p>Resize, crop, rotate and flip; read or strip EXIF; favicon pack, colour palette and base64.</p>
-    <span class="arrow">Open →</span>
-  </a>
-  <a class="tool" href="texttools.html" data-cat="text" style="--c:#b388ff"
-     data-k="text json csv base64 url encode decode sha256 hash uuid password case word count">
-    <span class="ico">TXT</span><span class="cat">Text</span>
-    <strong>Text toolkit</strong>
-    <p>JSON and CSV, Base64, URL encode/decode, SHA-256, UUID, passwords, case and word count.</p>
-    <span class="arrow">Open →</span>
-  </a>
-  <a class="tool" href="qr.html" data-cat="qr" style="--c:#4ecdc4"
-     data-k="qr qrcode generate scan barcode wifi vcard contact link url camera">
-    <span class="ico">QR</span><span class="cat">QR</span>
-    <strong>QR tool</strong>
-    <p>Generate QR codes for text, links, Wi-Fi or contacts — and scan one from an image or camera.</p>
-    <span class="arrow">Open →</span>
-  </a>
-  <a class="tool" href="audiotools.html" data-cat="audio" style="--c:#7ee0c3"
-     data-k="audio trim cut crop waveform merge join combine normalize volume wav mp3 music podcast">
-    <span class="ico">AUD</span><span class="cat">Audio</span>
-    <strong>Audio toolkit</strong>
-    <p>See the waveform, drag to trim a region, join several files and normalize — save as WAV or MP3.</p>
-    <span class="arrow">Open →</span>
-  </a>
-  <a class="tool" href="recorder.html" data-cat="audio" style="--c:#fb7185"
-     data-k="record recorder microphone voice audio camera webcam photo snapshot screen capture webm wav mp3">
-    <span class="ico">REC</span><span class="cat">Audio</span>
-    <strong>Recorder</strong>
-    <p>Record your microphone to WAV/MP3, snap photos from the webcam and capture your screen to WebM.</p>
-    <span class="arrow">Open →</span>
-  </a>
-  <a class="tool" href="ocr.html" data-cat="files" style="--c:#9ad0ff"
-     data-k="ocr scan image pdf text recognition tesseract extract text photo document">
-    <span class="ico">OCR</span><span class="cat">Files</span>
-    <strong>OCR — image &amp; PDF to text</strong>
-    <p>Recognise text in photos and scanned PDFs with Tesseract; copy or save as .txt.</p>
-    <span class="arrow">Open →</span>
-  </a>
-  <a class="tool" href="videotool.html" data-cat="files" style="--c:#ff9e64"
-     data-k="video trim cut clip frame screenshot thumbnail png jpg mp4 webm mov mkv ffmpeg">
-    <span class="ico">VID</span><span class="cat">Files</span>
-    <strong>Video trim &amp; frame</strong>
-    <p>Cut a clip out of a video without re-encoding, or save any moment as a PNG or JPG.</p>
-    <span class="arrow">Open →</span>
-  </a>
-  <a class="tool" href="tts.html" data-cat="audio" style="--c:#c4b5fd"
-     data-k="text to speech tts read aloud speak voice narration audio rate pitch">
-    <span class="ico">TTS</span><span class="cat">Audio</span>
-    <strong>Text to speech</strong>
-    <p>Hear any text read aloud with your browser's voices — pick a voice, rate, pitch and volume.</p>
-    <span class="arrow">Open →</span>
-  </a>
-  <a class="tool" href="diff.html" data-cat="text" style="--c:#a3e635"
-     data-k="diff compare changes patch unified side by side text code file difference">
-    <span class="ico">DIFF</span><span class="cat">Text</span>
-    <strong>Diff viewer</strong>
-    <p>Compare two texts line by line — side-by-side or unified view, with a downloadable .diff patch.</p>
-    <span class="arrow">Open →</span>
-  </a>
-  <a class="tool" href="cpp.html" data-cat="code" style="--c:#ffb86c"
-     data-k="c++ cpp compile exe windows github actions build code source">
-    <span class="ico">C++</span><span class="cat">Code</span>
-    <strong>C++ → EXE</strong>
-    <p>Compile a C++ source file to a Windows .exe with GitHub Actions (uses your own token).</p>
-    <span class="arrow">Open →</span>
-  </a>
-</main>
-<p id="none" class="muted hidden">No tool matches that search. Try “pdf”, “image” or clear the filters.</p>
+<div class="deskarea">
+  <aside class="rail rail-left" aria-label="Desktop shortcuts: tools">
+    <a class="shortcut" href="convert.html">
+      <span class="shortcut-ico" style="--c:#ffb323" aria-hidden="true">
+        <svg class="folder" viewBox="0 0 64 54"><path d="M4 13 Q4 9 8.5 9 H24.5 L29.5 15 H56 Q60 15 60 19.5 V44 Q60 49.5 54.5 49.5 H9.5 Q4 49.5 4 44 Z" fill="var(--c)" stroke="#252525" stroke-width="2" stroke-linejoin="round"/><path d="M5 20.5 Q30 18.5 59 20.5" fill="none" stroke="#252525" stroke-width="1.2" opacity=".32"/></svg>
+        <svg class="glyph"><use href="assets/icons.svg#i-convert"/></svg>
+      </span>
+      <span>Convert</span>
+    </a>
+    <a class="shortcut" href="editor.html">
+      <span class="shortcut-ico" style="--c:#f2a19d" aria-hidden="true">
+        <svg class="folder" viewBox="0 0 64 54"><path d="M4 13 Q4 9 8.5 9 H24.5 L29.5 15 H56 Q60 15 60 19.5 V44 Q60 49.5 54.5 49.5 H9.5 Q4 49.5 4 44 Z" fill="var(--c)" stroke="#252525" stroke-width="2" stroke-linejoin="round"/><path d="M5 20.5 Q30 18.5 59 20.5" fill="none" stroke="#252525" stroke-width="1.2" opacity=".32"/></svg>
+        <svg class="glyph"><use href="assets/icons.svg#i-editor"/></svg>
+      </span>
+      <span>PDF editor</span>
+    </a>
+    <a class="shortcut" href="pdftool.html">
+      <span class="shortcut-ico" style="--c:#8ab6ff" aria-hidden="true">
+        <svg class="folder" viewBox="0 0 64 54"><path d="M4 13 Q4 9 8.5 9 H24.5 L29.5 15 H56 Q60 15 60 19.5 V44 Q60 49.5 54.5 49.5 H9.5 Q4 49.5 4 44 Z" fill="var(--c)" stroke="#252525" stroke-width="2" stroke-linejoin="round"/><path d="M5 20.5 Q30 18.5 59 20.5" fill="none" stroke="#252525" stroke-width="1.2" opacity=".32"/></svg>
+        <svg class="glyph"><use href="assets/icons.svg#i-pdftool"/></svg>
+      </span>
+      <span>PDF toolkit</span>
+    </a>
+    <a class="shortcut" href="ocr.html">
+      <span class="shortcut-ico" style="--c:#8fd0a3" aria-hidden="true">
+        <svg class="folder" viewBox="0 0 64 54"><path d="M4 13 Q4 9 8.5 9 H24.5 L29.5 15 H56 Q60 15 60 19.5 V44 Q60 49.5 54.5 49.5 H9.5 Q4 49.5 4 44 Z" fill="var(--c)" stroke="#252525" stroke-width="2" stroke-linejoin="round"/><path d="M5 20.5 Q30 18.5 59 20.5" fill="none" stroke="#252525" stroke-width="1.2" opacity=".32"/></svg>
+        <svg class="glyph"><use href="assets/icons.svg#i-ocr"/></svg>
+      </span>
+      <span>OCR</span>
+    </a>
+  </aside>
 
-<footer class="credit">
-  <span>Zero uploads · zero accounts · <a href="https://github.com/hyenavia-auto/vythios" style="color:var(--accent)">source on GitHub</a></span>
-  <span class="row" style="margin-left:auto;gap:12px">
-    <a href="selftest.html" style="color:var(--dim)">self-test</a>
-    <a href="toolstest.html" style="color:var(--dim)">tool tests</a>
-    <a href="w2test.html" style="color:var(--dim)">wave 2 tests</a>
-    <a href="w3test.html" style="color:var(--dim)">wave 3 tests</a>
-  </span>
-</footer>
+  <div class="center">
+    <section class="appwin" id="appwin" aria-label="Vythios toolbox window">
+      <div class="titlebar">
+        <span class="tb-appicon" aria-hidden="true"><svg><use href="assets/icons.svg#i-folder"/></svg></span>
+        <span class="tb-title">Vythios Toolbox</span>
+        <span class="tb-path" aria-hidden="true">C:\Vythios\desk</span>
+        <div class="wincontrols" role="group" aria-label="Window controls">
+          <button type="button" class="wc" id="winMin" aria-label="Minimize toolbox window" aria-controls="winbody" aria-expanded="true" title="Minimize"><svg aria-hidden="true"><use href="assets/icons.svg#i-min"/></svg></button>
+          <button type="button" class="wc" id="winMax" aria-label="Maximize toolbox window" aria-pressed="false" title="Maximize"><svg aria-hidden="true"><use href="assets/icons.svg#i-max"/></svg></button>
+          <button type="button" class="wc close" id="winClose" aria-label="Close toolbox window" title="Close"><svg aria-hidden="true"><use href="assets/icons.svg#i-close"/></svg></button>
+        </div>
+      </div>
+
+      <div class="winbody" id="winbody">
+        <div class="toolbar">
+          <label class="searchwrap" for="q">
+            <svg class="searchicon" aria-hidden="true"><use href="assets/icons.svg#i-search"/></svg>
+            <input id="q" type="search" placeholder="Search tools: pdf, compress, hash, qr…" aria-label="Search tools" autocomplete="off">
+          </label>
+          <div class="chips" id="cats" role="group" aria-label="Filter by category">
+            <button type="button" class="chip" data-cat="all" aria-pressed="true">All</button>
+            <button type="button" class="chip" data-cat="files" aria-pressed="false">Files</button>
+            <button type="button" class="chip" data-cat="image" aria-pressed="false">Image</button>
+            <button type="button" class="chip" data-cat="audio" aria-pressed="false">Audio</button>
+            <button type="button" class="chip" data-cat="text" aria-pressed="false">Text</button>
+            <button type="button" class="chip" data-cat="qr" aria-pressed="false">QR</button>
+            <button type="button" class="chip" data-cat="code" aria-pressed="false">Code</button>
+          </div>
+          <span class="toolcount" id="toolcount" aria-live="polite">15 tools</span>
+        </div>
+
+        <div class="hero">
+          <div class="hero-copy">
+            <h1>Your files stay<br><span class="hl">on your desk.</span></h1>
+            <p>15 browser tools for PDFs, images, audio, video, text, QR and ZIP. Everything runs inside this tab: no upload, no server, no account.</p>
+            <div class="hero-actions">
+              <a class="btn primary" href="convert.html">Convert a file</a>
+              <button type="button" class="btn" id="findTool">Find a tool</button>
+            </div>
+            <p class="hero-links">
+              <a href="https://github.com/hyenavia-auto/vythios" rel="noopener">Source on GitHub</a><span aria-hidden="true">·</span>
+              <a href="#explorer">All 15 tools</a><span aria-hidden="true">·</span>
+              <a href="selftest.html">Run self-test</a>
+            </p>
+          </div>
+          <div class="hero-art" aria-hidden="true">
+            <svg class="mascot" viewBox="0 0 340 250">
+              <g fill="none" stroke="#252525" stroke-width="2" stroke-linecap="round" opacity=".25">
+                <path d="M58 228 q13 -5 26 0"/>
+                <path d="M218 232 q17 -6 34 0"/>
+                <path d="M88 236 q9 -4 18 0"/>
+              </g>
+              <g transform="rotate(9 262 88)">
+                <path d="M214 22 Q212 18 218 18 H276 L306 48 V152 Q306 158 300 158 H218 Q212 158 212 152 Z" fill="#fffdf8" stroke="#252525" stroke-width="2.6" stroke-linejoin="round"/>
+                <path d="M274 18 V48 H306" fill="#f5f4eb" stroke="#252525" stroke-width="2.6" stroke-linejoin="round"/>
+                <text x="229" y="78" font-family="Archivo, Arial, sans-serif" font-size="18" font-weight="800" fill="#252525" letter-spacing="-.5">PDF</text>
+                <g fill="none" stroke="#252525" stroke-width="2.2" stroke-linecap="round" opacity=".4">
+                  <path d="M229 96 H286"/><path d="M229 110 H278"/><path d="M229 124 H266"/>
+                </g>
+              </g>
+              <path d="M64 86 Q63 73 77 73 H151 L169 91 H270 Q286 91 285 107 L281 202 Q280 216 265 216 H79 Q64 216 64 201 Z" fill="#de9817" stroke="#252525" stroke-width="3" stroke-linejoin="round"/>
+              <path d="M41 113 Q40 99 55 99 H284 Q301 99 298 115 L289 201 Q287 216 272 216 H67 Q52 216 50 202 Z" fill="#ffb323" stroke="#252525" stroke-width="3" stroke-linejoin="round"/>
+              <path d="M72 115 Q160 111 270 115" fill="none" stroke="#ffdc86" stroke-width="3" stroke-linecap="round" opacity=".85"/>
+              <g fill="none" stroke="#252525" stroke-width="2.6" stroke-linecap="round">
+                <path d="M124 125 Q131 120 138 125"/>
+                <path d="M196 125 Q203 120 210 125"/>
+              </g>
+              <circle cx="131" cy="143" r="4.6" fill="#252525"/>
+              <circle cx="203" cy="143" r="4.6" fill="#252525"/>
+              <circle cx="129.6" cy="141.4" r="1.4" fill="#fffdf8"/>
+              <circle cx="201.6" cy="141.4" r="1.4" fill="#fffdf8"/>
+              <ellipse cx="105" cy="163" rx="10" ry="5" fill="#e76c69" opacity=".55"/>
+              <ellipse cx="229" cy="163" rx="10" ry="5" fill="#e76c69" opacity=".55"/>
+              <path d="M152 157 Q167 174 182 157" fill="none" stroke="#252525" stroke-width="3" stroke-linecap="round"/>
+              <path d="M47 148 Q27 140 18 121" fill="none" stroke="#252525" stroke-width="3" stroke-linecap="round"/>
+              <circle cx="14" cy="115" r="8.5" fill="#fffdf8" stroke="#252525" stroke-width="2.4"/>
+              <path d="M296 163 Q316 158 321 178" fill="none" stroke="#252525" stroke-width="3" stroke-linecap="round"/>
+              <circle cx="322" cy="184" r="8.5" fill="#fffdf8" stroke="#252525" stroke-width="2.4"/>
+              <path d="M50 36 l5 10 10 5 -10 5 -5 10 -5 -10 -10 -5 10 -5 z" fill="#ffb323" stroke="#252525" stroke-width="2" stroke-linejoin="round"/>
+              <path d="M304 26 l3 6 6 3 -6 3 -3 6 -3 -6 -6 -3 6 -3 z" fill="#e76c69" stroke="#252525" stroke-width="1.8" stroke-linejoin="round"/>
+              <path d="M34 204 q8 -4 16 0" fill="none" stroke="#c58a18" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+            <div class="hero-note"><span>Runs in this tab</span><b>Nothing is uploaded.</b></div>
+          </div>
+        </div>
+
+        <section class="explorer" id="explorer" aria-labelledby="pickhead">
+          <div class="explorer-head">
+            <h2 id="pickhead">Pick a tool</h2>
+            <p>Select one to preview it, then open it when ready.</p>
+          </div>
+          <p id="none" class="muted hidden">No tool matches that search. Try “pdf”, “image” or clear the filters.</p>
+          <div class="explorer-grid" id="explorerGrid">
+            <nav class="tools" id="tools" aria-label="Tool list">
+              <a class="tool" href="convert.html" data-cat="files" data-color="#8ab6ff" data-icon="i-convert" data-cta="Open Convert"
+                 data-k="convert converter compress image audio video document pdf docx xlsx csv json mp4 mp3 webp png jpg size"
+                 data-desc="Compress images (max px, max KB) and convert images, audio, video, documents, subtitles and data formats."
+                 data-points="Images, audio, video, docs, data|Compress by max px or max KB|Trim audio and video clips">
+                <span class="tile" style="--c:#8ab6ff" aria-hidden="true"><svg><use href="assets/icons.svg#i-convert"/></svg></span>
+                <span class="tmeta"><strong>Convert</strong><small>Files</small></span>
+                <span class="tarrow" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow"/></svg></span>
+              </a>
+              <a class="tool" href="editor.html" data-cat="files" data-color="#f2a19d" data-icon="i-editor" data-cta="Open PDF editor"
+                 data-k="pdf editor annotate sign fill forms rotate reorder redact pages merge split"
+                 data-desc="Reorder, rotate, annotate, redact and fill PDF forms, page by page, in the browser."
+                 data-points="Annotate, sign and stamp|Split ranges and add pages|Export PDF, PNG or text">
+                <span class="tile" style="--c:#f2a19d" aria-hidden="true"><svg><use href="assets/icons.svg#i-editor"/></svg></span>
+                <span class="tmeta"><strong>PDF editor</strong><small>Files</small></span>
+                <span class="tarrow" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow"/></svg></span>
+              </a>
+              <a class="tool" href="pdftool.html" data-cat="files" data-color="#f8c16c" data-icon="i-pdftool" data-cta="Open PDF toolkit"
+                 data-k="pdf merge split extract organize reorder rotate page numbers watermark images to pdf"
+                 data-desc="Merge PDFs, split ranges, extract or reorder pages, rotate, number, watermark, or turn images into a PDF."
+                 data-points="Merge and split PDFs|Reorder, rotate, number, watermark|Images to PDF">
+                <span class="tile" style="--c:#f8c16c" aria-hidden="true"><svg><use href="assets/icons.svg#i-pdftool"/></svg></span>
+                <span class="tmeta"><strong>PDF toolkit</strong><small>Files</small></span>
+                <span class="tarrow" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow"/></svg></span>
+              </a>
+              <a class="tool" href="redact.html" data-cat="files" data-color="#f2a19d" data-icon="i-redact" data-cta="Open Redact PDF"
+                 data-k="pdf redact redaction black out censor hide sensitive information flatten"
+                 data-desc="Draw black boxes over sensitive areas; pages are flattened so the hidden text is truly gone."
+                 data-points="Black boxes over private areas|Pages flattened on export|Hidden text is removed, not hidden">
+                <span class="tile" style="--c:#f2a19d" aria-hidden="true"><svg><use href="assets/icons.svg#i-redact"/></svg></span>
+                <span class="tmeta"><strong>Redact PDF</strong><small>Files</small></span>
+                <span class="tarrow" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow"/></svg></span>
+              </a>
+              <a class="tool" href="ziptool.html" data-cat="files" data-color="#8ab6ff" data-icon="i-zip" data-cta="Open ZIP tool"
+                 data-k="zip unzip archive extract pack compress files folder"
+                 data-desc="Pack several files into one ZIP archive, or extract the contents of a ZIP you already have."
+                 data-points="Pack files into one ZIP|Extract a ZIP archive|Runs in this tab">
+                <span class="tile" style="--c:#8ab6ff" aria-hidden="true"><svg><use href="assets/icons.svg#i-zip"/></svg></span>
+                <span class="tmeta"><strong>ZIP tool</strong><small>Files</small></span>
+                <span class="tarrow" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow"/></svg></span>
+              </a>
+              <a class="tool" href="imagetools.html" data-cat="image" data-color="#8fd0a3" data-icon="i-image" data-cta="Open Image toolkit"
+                 data-k="image resize crop rotate flip exif metadata strip favicon ico palette colors base64 data url"
+                 data-desc="Resize, crop, rotate and flip; read or strip EXIF; favicon pack, colour palette and base64."
+                 data-points="Resize, crop, rotate, flip|Read or strip EXIF|Favicon pack, colour palette, base64">
+                <span class="tile" style="--c:#8fd0a3" aria-hidden="true"><svg><use href="assets/icons.svg#i-image"/></svg></span>
+                <span class="tmeta"><strong>Image toolkit</strong><small>Image</small></span>
+                <span class="tarrow" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow"/></svg></span>
+              </a>
+              <a class="tool" href="texttools.html" data-cat="text" data-color="#d8a4e4" data-icon="i-text" data-cta="Open Text toolkit"
+                 data-k="text json csv base64 url encode decode sha256 hash uuid password case word count"
+                 data-desc="JSON and CSV, Base64, URL encode and decode, SHA-256, UUID, passwords, case and word count."
+                 data-points="JSON and CSV tools|Base64, URL encode, SHA-256|UUID, passwords, case, word count">
+                <span class="tile" style="--c:#d8a4e4" aria-hidden="true"><svg><use href="assets/icons.svg#i-text"/></svg></span>
+                <span class="tmeta"><strong>Text toolkit</strong><small>Text</small></span>
+                <span class="tarrow" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow"/></svg></span>
+              </a>
+              <a class="tool" href="qr.html" data-cat="qr" data-color="#f8c16c" data-icon="i-qr" data-cta="Open QR tool"
+                 data-k="qr qrcode generate scan barcode wifi vcard contact link url camera"
+                 data-desc="Generate QR codes for text, links, Wi-Fi or contacts, and scan one from an image or camera."
+                 data-points="Text, links, Wi-Fi, vCard|Download PNG or SVG|Scan from image or camera">
+                <span class="tile" style="--c:#f8c16c" aria-hidden="true"><svg><use href="assets/icons.svg#i-qr"/></svg></span>
+                <span class="tmeta"><strong>QR tool</strong><small>QR</small></span>
+                <span class="tarrow" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow"/></svg></span>
+              </a>
+              <a class="tool" href="audiotools.html" data-cat="audio" data-color="#f2a19d" data-icon="i-audio" data-cta="Open Audio toolkit"
+                 data-k="audio trim cut crop waveform merge join combine normalize volume wav mp3 music podcast"
+                 data-desc="See the waveform, drag to trim a region, join several files and normalize, then save as WAV or MP3."
+                 data-points="See waveform and trim|Join several files|Normalize, save WAV or MP3">
+                <span class="tile" style="--c:#f2a19d" aria-hidden="true"><svg><use href="assets/icons.svg#i-audio"/></svg></span>
+                <span class="tmeta"><strong>Audio toolkit</strong><small>Audio</small></span>
+                <span class="tarrow" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow"/></svg></span>
+              </a>
+              <a class="tool" href="recorder.html" data-cat="audio" data-color="#f2a19d" data-icon="i-record" data-cta="Open Recorder"
+                 data-k="record recorder microphone voice audio camera webcam photo snapshot screen capture webm wav mp3"
+                 data-desc="Record your microphone to WAV or MP3, snap photos from the webcam and capture your screen to WebM."
+                 data-points="Microphone to WAV or MP3|Webcam photos|Screen capture to WebM">
+                <span class="tile" style="--c:#f2a19d" aria-hidden="true"><svg><use href="assets/icons.svg#i-record"/></svg></span>
+                <span class="tmeta"><strong>Recorder</strong><small>Audio</small></span>
+                <span class="tarrow" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow"/></svg></span>
+              </a>
+              <a class="tool" href="ocr.html" data-cat="files" data-color="#8fd0a3" data-icon="i-ocr" data-cta="Open OCR"
+                 data-k="ocr scan image pdf text recognition tesseract extract text photo document"
+                 data-desc="Recognise text in photos and scanned PDFs with Tesseract; copy it or save as a .txt file."
+                 data-points="Images and scanned PDFs|Copy or download as .txt|Tesseract model runs locally">
+                <span class="tile" style="--c:#8fd0a3" aria-hidden="true"><svg><use href="assets/icons.svg#i-ocr"/></svg></span>
+                <span class="tmeta"><strong>OCR: image &amp; PDF to text</strong><small>Files</small></span>
+                <span class="tarrow" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow"/></svg></span>
+              </a>
+              <a class="tool" href="videotool.html" data-cat="files" data-color="#f8c16c" data-icon="i-video" data-cta="Open Video trim &amp; frame"
+                 data-k="video trim cut clip frame screenshot thumbnail png jpg mp4 webm mov mkv ffmpeg"
+                 data-desc="Cut a clip out of a video without re-encoding, or save any moment as a PNG or JPG."
+                 data-points="Cut clips without re-encoding|Save a frame as PNG or JPG|MP4, WebM, MOV, MKV">
+                <span class="tile" style="--c:#f8c16c" aria-hidden="true"><svg><use href="assets/icons.svg#i-video"/></svg></span>
+                <span class="tmeta"><strong>Video trim &amp; frame</strong><small>Files</small></span>
+                <span class="tarrow" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow"/></svg></span>
+              </a>
+              <a class="tool" href="tts.html" data-cat="audio" data-color="#d8a4e4" data-icon="i-tts" data-cta="Open Text to speech"
+                 data-k="text to speech tts read aloud speak voice narration audio rate pitch"
+                 data-desc="Hear any text read aloud with your browser voices; pick a voice, rate, pitch and volume."
+                 data-points="Voices from your browser|Adjust rate, pitch, volume|Nothing is saved as audio">
+                <span class="tile" style="--c:#d8a4e4" aria-hidden="true"><svg><use href="assets/icons.svg#i-tts"/></svg></span>
+                <span class="tmeta"><strong>Text to speech</strong><small>Audio</small></span>
+                <span class="tarrow" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow"/></svg></span>
+              </a>
+              <a class="tool" href="diff.html" data-cat="text" data-color="#d8a4e4" data-icon="i-diff" data-cta="Open Diff viewer"
+                 data-k="diff compare changes patch unified side by side text code file difference"
+                 data-desc="Compare two texts line by line, side-by-side or unified, with a downloadable .diff patch."
+                 data-points="Side-by-side or unified view|Word-level changes inline|Download a .diff patch">
+                <span class="tile" style="--c:#d8a4e4" aria-hidden="true"><svg><use href="assets/icons.svg#i-diff"/></svg></span>
+                <span class="tmeta"><strong>Diff viewer</strong><small>Text</small></span>
+                <span class="tarrow" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow"/></svg></span>
+              </a>
+              <a class="tool" href="cpp.html" data-cat="code" data-color="#ffd670" data-icon="i-code" data-cta="Open C++ to EXE"
+                 data-k="c++ cpp compile exe windows github actions build code source"
+                 data-desc="Compile a C++ source file to a Windows .exe with GitHub Actions, using your own fine-grained token."
+                 data-points="Compile via GitHub Actions|Uses your own fine-grained token|Source is sent only on Compile">
+                <span class="tile" style="--c:#ffd670" aria-hidden="true"><svg><use href="assets/icons.svg#i-code"/></svg></span>
+                <span class="tmeta"><strong>C++ to EXE</strong><small>Code</small></span>
+                <span class="tarrow" aria-hidden="true"><svg><use href="assets/icons.svg#i-arrow"/></svg></span>
+              </a>
+            </nav>
+
+            <article class="preview-card" id="preview" style="--pc:#8ab6ff" aria-label="Selected tool preview">
+              <div class="pv-top">
+                <span class="pv-icon" aria-hidden="true"><svg><use id="pvIcon" href="assets/icons.svg#i-convert"/></svg></span>
+                <span class="pv-cat" id="pvCat">Files</span>
+              </div>
+              <h3 class="pv-name" id="pvName">Convert</h3>
+              <p class="pv-desc" id="pvDesc">Compress images (max px, max KB) and convert images, audio, video, documents, subtitles and data formats.</p>
+              <ul class="pv-points" id="pvPoints">
+                <li>Images, audio, video, docs, data</li>
+                <li>Compress by max px or max KB</li>
+                <li>Trim audio and video clips</li>
+              </ul>
+              <div class="pv-foot">
+                <a class="btn" id="pvOpen" href="convert.html">Open Convert</a>
+                <span class="pv-local"><svg aria-hidden="true"><use href="assets/icons.svg#i-lock"/></svg>Runs locally</span>
+              </div>
+              <svg class="pv-bigicon" aria-hidden="true"><use id="pvBig" href="assets/icons.svg#i-convert"/></svg>
+            </article>
+          </div>
+        </section>
+
+        <footer class="statusbar">
+          <span>Zero uploads · zero accounts · <a href="https://github.com/hyenavia-auto/vythios" rel="noopener">source on GitHub</a></span>
+          <span class="testlinks">
+            <a href="selftest.html">self-test</a>
+            <a href="toolstest.html">tool tests</a>
+            <a href="w2test.html">wave 2 tests</a>
+            <a href="w3test.html">wave 3 tests</a>
+          </span>
+        </footer>
+      </div>
+    </section>
+
+    <div class="closed-note" id="closedNote" hidden>
+      <div class="closed-box">
+        <svg aria-hidden="true"><use href="assets/icons.svg#i-folder"/></svg>
+        <h2>Toolbox window closed</h2>
+        <p>The desktop is still here. Reopen the window to pick a tool.</p>
+        <button type="button" class="btn primary" id="reopen">Reopen toolbox</button>
+      </div>
+    </div>
+  </div>
+
+  <aside class="rail rail-right" aria-label="Desktop shortcuts: more tools">
+    <a class="shortcut" href="imagetools.html">
+      <span class="shortcut-ico" style="--c:#8fd0a3" aria-hidden="true">
+        <svg class="folder" viewBox="0 0 64 54"><path d="M4 13 Q4 9 8.5 9 H24.5 L29.5 15 H56 Q60 15 60 19.5 V44 Q60 49.5 54.5 49.5 H9.5 Q4 49.5 4 44 Z" fill="var(--c)" stroke="#252525" stroke-width="2" stroke-linejoin="round"/><path d="M5 20.5 Q30 18.5 59 20.5" fill="none" stroke="#252525" stroke-width="1.2" opacity=".32"/></svg>
+        <svg class="glyph"><use href="assets/icons.svg#i-image"/></svg>
+      </span>
+      <span>Image</span>
+    </a>
+    <a class="shortcut" href="texttools.html">
+      <span class="shortcut-ico" style="--c:#d8a4e4" aria-hidden="true">
+        <svg class="folder" viewBox="0 0 64 54"><path d="M4 13 Q4 9 8.5 9 H24.5 L29.5 15 H56 Q60 15 60 19.5 V44 Q60 49.5 54.5 49.5 H9.5 Q4 49.5 4 44 Z" fill="var(--c)" stroke="#252525" stroke-width="2" stroke-linejoin="round"/><path d="M5 20.5 Q30 18.5 59 20.5" fill="none" stroke="#252525" stroke-width="1.2" opacity=".32"/></svg>
+        <svg class="glyph"><use href="assets/icons.svg#i-text"/></svg>
+      </span>
+      <span>Text</span>
+    </a>
+    <a class="shortcut" href="qr.html">
+      <span class="shortcut-ico" style="--c:#f8c16c" aria-hidden="true">
+        <svg class="folder" viewBox="0 0 64 54"><path d="M4 13 Q4 9 8.5 9 H24.5 L29.5 15 H56 Q60 15 60 19.5 V44 Q60 49.5 54.5 49.5 H9.5 Q4 49.5 4 44 Z" fill="var(--c)" stroke="#252525" stroke-width="2" stroke-linejoin="round"/><path d="M5 20.5 Q30 18.5 59 20.5" fill="none" stroke="#252525" stroke-width="1.2" opacity=".32"/></svg>
+        <svg class="glyph"><use href="assets/icons.svg#i-qr"/></svg>
+      </span>
+      <span>QR</span>
+    </a>
+    <a class="shortcut" href="audiotools.html">
+      <span class="shortcut-ico" style="--c:#f2a19d" aria-hidden="true">
+        <svg class="folder" viewBox="0 0 64 54"><path d="M4 13 Q4 9 8.5 9 H24.5 L29.5 15 H56 Q60 15 60 19.5 V44 Q60 49.5 54.5 49.5 H9.5 Q4 49.5 4 44 Z" fill="var(--c)" stroke="#252525" stroke-width="2" stroke-linejoin="round"/><path d="M5 20.5 Q30 18.5 59 20.5" fill="none" stroke="#252525" stroke-width="1.2" opacity=".32"/></svg>
+        <svg class="glyph"><use href="assets/icons.svg#i-audio"/></svg>
+      </span>
+      <span>Audio</span>
+    </a>
+  </aside>
+
+  <svg class="desk-doodle" viewBox="0 0 90 96" aria-hidden="true">
+    <path d="M45 86 Q44 70 45 58" fill="none" stroke="#6f8f5e" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M45 66 Q30 62 27 47 Q42 49 45 64 Z" fill="#8fb876" stroke="#252525" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M45 60 Q60 55 63 39 Q48 42 45 57 Z" fill="#a9cc8d" stroke="#252525" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M45 74 Q35 75 29 67 Q40 63 45 72 Z" fill="#8fb876" stroke="#252525" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M31 86 H60 L57 78 Q45 75 34 78 Z" fill="#c97c53" stroke="#252525" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M34 80 Q45 82 57 80" fill="none" stroke="#252525" stroke-width="1.4" opacity=".45"/>
+  </svg>
+</div>
 
 <script>
 (() => {
-  const q = document.getElementById('q'), cards = [...document.querySelectorAll('.tool')];
-  const chips = [...document.querySelectorAll('.chip')], none = document.getElementById('none');
-  let cat = 'all';
+  const $ = id => document.getElementById(id);
+  const q = $('q'), cards = [...document.querySelectorAll('.tool')];
+  const chips = [...document.querySelectorAll('.chip')], none = $('none');
+  const grid = $('explorerGrid'), preview = $('preview'), count = $('toolcount');
+  const pvIcon = $('pvIcon'), pvBig = $('pvBig'), pvCat = $('pvCat'), pvName = $('pvName'), pvDesc = $('pvDesc'), pvPoints = $('pvPoints'), pvOpen = $('pvOpen');
+  let cat = 'all', active = null;
+  const LABELS = { files: 'Files', image: 'Image', audio: 'Audio', text: 'Text', qr: 'QR', code: 'Code' };
+
+  function select(card) {
+    if (!card || card === active) return;
+    active = card;
+    for (const c of cards) c.setAttribute('aria-current', c === card ? 'true' : 'false');
+    preview.style.setProperty('--pc', card.dataset.color);
+    pvIcon.setAttribute('href', 'assets/icons.svg#' + card.dataset.icon);
+    pvBig.setAttribute('href', 'assets/icons.svg#' + card.dataset.icon);
+    pvCat.textContent = LABELS[card.dataset.cat] || card.dataset.cat;
+    pvName.textContent = card.querySelector('strong').textContent;
+    pvDesc.textContent = card.dataset.desc;
+    pvPoints.replaceChildren(...card.dataset.points.split('|').map(text => {
+      const li = document.createElement('li');
+      li.textContent = text;
+      return li;
+    }));
+    pvOpen.href = card.getAttribute('href');
+    pvOpen.textContent = card.dataset.cta;
+  }
+
+  for (const c of cards) {
+    c.addEventListener('pointerenter', () => select(c));
+    c.addEventListener('focus', () => select(c));
+  }
+  select(cards[0]);
+
   function apply() {
     const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
-    let shown = 0;
+    let shown = 0, first = null;
     for (const c of cards) {
       const hay = (c.dataset.k + ' ' + c.textContent + ' ' + c.dataset.cat).toLowerCase();
       const ok = (cat === 'all' || c.dataset.cat === cat) && words.every(w => hay.includes(w));
       c.classList.toggle('hidden', !ok);
-      if (ok) shown++;
+      if (ok) { shown++; if (!first) first = c; }
     }
     none.classList.toggle('hidden', shown > 0);
+    grid.classList.toggle('is-empty', shown === 0);
+    preview.classList.toggle('hidden', shown === 0);
+    count.textContent = shown + (shown === 1 ? ' tool' : ' tools');
+    if (shown === 0) { active = null; return; }
+    if (!active || active.classList.contains('hidden')) select(first);
   }
   q.addEventListener('input', apply);
   for (const ch of chips) ch.addEventListener('click', () => {
     cat = ch.dataset.cat;
     for (const c of chips) c.setAttribute('aria-pressed', String(c === ch));
     apply();
+  });
+
+  $('findTool').addEventListener('click', () => {
+    q.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    q.focus({ preventScroll: true });
+  });
+
+  const appwin = $('appwin'), closedNote = $('closedNote'), reopen = $('reopen');
+  const winMin = $('winMin'), winMax = $('winMax'), winClose = $('winClose');
+  let minimized = false, maximized = false;
+
+  function setMin(v) {
+    minimized = v;
+    appwin.classList.toggle('minimized', v);
+    winMin.setAttribute('aria-expanded', String(!v));
+    winMin.setAttribute('aria-label', v ? 'Restore toolbox window' : 'Minimize toolbox window');
+    winMin.title = v ? 'Restore' : 'Minimize';
+    winMin.querySelector('use').setAttribute('href', 'assets/icons.svg#' + (v ? 'i-max' : 'i-min'));
+  }
+  function setMax(v) {
+    maximized = v;
+    document.body.classList.toggle('win-max', v);
+    winMax.setAttribute('aria-pressed', String(v));
+    winMax.setAttribute('aria-label', v ? 'Restore toolbox size' : 'Maximize toolbox window');
+    winMax.title = v ? 'Restore size' : 'Maximize';
+  }
+  winMin.addEventListener('click', () => setMin(!minimized));
+  winMax.addEventListener('click', () => setMax(!maximized));
+  winClose.addEventListener('click', () => {
+    appwin.classList.add('closed');
+    closedNote.hidden = false;
+    reopen.focus();
+  });
+  reopen.addEventListener('click', () => {
+    appwin.classList.remove('closed');
+    closedNote.hidden = true;
+    setMin(false);
+    setMax(false);
+    winMin.focus();
   });
 })();
 </script>

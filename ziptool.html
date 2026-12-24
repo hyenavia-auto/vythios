@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vythios — ZIP tool</title>
-<meta name="theme-color" content="#0b0d0e">
+<meta name="theme-color" content="#e9e7d8">
 <link rel="icon" href="assets/favicon.ico" sizes="any">
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="assets/base.css">
@@ -12,7 +12,7 @@
 <style>
   .flist { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .flist:empty { display: none; }
-  .flist li { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: rgba(9,12,14,.4); font-size: 12.5px; }
+  .flist li { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--window); font-size: 12.5px; }
   .flist .nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
   .flist .sz { color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .flist button { min-height: 26px; padding: 2px 8px; font-size: 12px; }
@@ -21,17 +21,22 @@
 </head>
 <body>
 
-<header>
-  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
-  <div>
-    <h1>Vythios<span>.</span> ZIP tool</h1>
-    <p>Pack files into a ZIP, or extract one — nothing is uploaded.</p>
-  </div>
-  <nav class="seg" aria-label="Sections">
+<div class="menubar">
+  <a class="brand" href="index.html" aria-label="Vythios home">Vythios<span>.</span></a>
+  <nav class="menu-nav" aria-label="Sections">
     <a href="index.html">Tools</a>
     <a href="convert.html">Convert</a>
     <a href="editor.html">PDF editor</a>
   </nav>
+  <div class="menu-right"><a class="menu-source" href="https://github.com/hyenavia-auto/vythios" rel="noopener">Source</a></div>
+</div>
+<header class="winhead">
+  <a class="winhead-mark" style="--wc:#8ab6ff" href="index.html" aria-label="All tools"><svg aria-hidden="true"><use href="assets/icons.svg#i-zip"/></svg></a>
+  <div class="winhead-text">
+    <h1>ZIP tool</h1>
+    <p>Pack files into a ZIP, or extract one — nothing is uploaded.</p>
+  </div>
+  <span class="winhead-tag">Files · local</span>
 </header>
 
 <main style="display:flex;flex-direction:column;gap:14px">

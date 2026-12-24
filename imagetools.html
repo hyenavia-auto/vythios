@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vythios — Image toolkit</title>
-<meta name="theme-color" content="#0b0d0e">
+<meta name="theme-color" content="#e9e7d8">
 <link rel="icon" href="assets/favicon.ico" sizes="any">
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="assets/base.css">
@@ -13,13 +13,13 @@
   #prev { max-height: 220px; margin-top: 10px; }
   #info { margin-top: 8px; font-size: 12.5px; color: var(--dim); }
   #cx, #cy, #cw, #ch, #rw, #rh { width: 78px; }
-  input[type=range] { accent-color: var(--accent); width: 120px; }
+  input[type=range] { accent-color: var(--accent-edge); width: 120px; }
   #res img { max-height: 260px; }
   #b64out { min-height: 90px; margin-top: 8px; }
   .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-  .sw { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border: 1px solid var(--line); border-radius: 9px; background: rgba(9,12,14,.5); cursor: pointer; color: var(--ink-2); font-size: 12px; }
+  .sw { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border: 1px solid var(--line); border-radius: 9px; background: var(--window); cursor: pointer; color: var(--ink-2); font-size: 12px; }
   .sw:hover { border-color: var(--line-strong); color: var(--ink); }
-  .sw i { width: 24px; height: 24px; border-radius: 6px; border: 1px solid rgba(255,255,255,.2); display: block; }
+  .sw i { width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--line); display: block; }
   #extraBody { display: flex; flex-direction: column; gap: 8px; }
   #extraBody:empty { display: none; }
   #extra { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
@@ -29,17 +29,22 @@
 </head>
 <body>
 
-<header>
-  <a href="index.html" aria-label="All tools"><img src="assets/logo-80.png" alt="" width="40" height="40" class="mark" decoding="async"></a>
-  <div>
-    <h1>Vythios<span>.</span> Image toolkit</h1>
-    <p>Resize, crop, rotate, flip, EXIF, favicon pack, palette — in your browser.</p>
-  </div>
-  <nav class="seg" aria-label="Sections">
+<div class="menubar">
+  <a class="brand" href="index.html" aria-label="Vythios home">Vythios<span>.</span></a>
+  <nav class="menu-nav" aria-label="Sections">
     <a href="index.html">Tools</a>
     <a href="convert.html">Convert</a>
     <a href="editor.html">PDF editor</a>
   </nav>
+  <div class="menu-right"><a class="menu-source" href="https://github.com/hyenavia-auto/vythios" rel="noopener">Source</a></div>
+</div>
+<header class="winhead">
+  <a class="winhead-mark" style="--wc:#8fd0a3" href="index.html" aria-label="All tools"><svg aria-hidden="true"><use href="assets/icons.svg#i-image"/></svg></a>
+  <div class="winhead-text">
+    <h1>Image toolkit</h1>
+    <p>Resize, crop, rotate, flip, EXIF, favicon pack, palette — in your browser.</p>
+  </div>
+  <span class="winhead-tag">Image · local</span>
 </header>
 
 <main style="display:flex;flex-direction:column;gap:14px">
@@ -50,7 +55,7 @@
       <span id="status" class="muted" role="status">Nothing leaves your device.</span>
     </div>
     <div id="info" class="muted">PNG, JPG, WebP, GIF, BMP or anything the browser can decode.</div>
-    <img id="prev" class="preview hidden" alt="Selected image preview">
+    <img id="prev" class="preview hidden" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Selected image preview">
   </section>
 
   <div class="grid2">
