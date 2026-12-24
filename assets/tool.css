@@ -306,3 +306,28 @@ footer a { color: var(--accent-text); font-weight: 600; }
 @media (max-width: 560px) {
   .menubar .menu-source { display: none; }
 }
+
+/* ---------- theme toggle in the menu bar ---------- */
+.menu-right { display: flex; align-items: center; gap: 4px; }
+.menu-right .menu-source { margin-left: 0; }
+.menubar .theme-btn {
+  display: inline-grid; place-items: center;
+  width: 32px; height: 32px; min-height: 0; padding: 0;
+  color: var(--ink); background: var(--paper);
+  border: 1.5px solid var(--line-strong); border-radius: 6px;
+  box-shadow: 0 2px 0 var(--line-strong);
+}
+.menubar .theme-btn:hover { background: var(--window); color: var(--ink); transform: none; box-shadow: 0 2px 0 var(--line-strong); }
+.menubar .theme-btn:active { transform: translateY(2px); box-shadow: none; }
+.theme-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- dark theme surfaces ---------- */
+html[data-theme="dark"] .menubar { background: rgba(32, 29, 22, .97); border-bottom-color: #3b3529; }
+html[data-theme="dark"] .menubar .brand:hover,
+html[data-theme="dark"] .menubar .menu-nav a:hover,
+html[data-theme="dark"] .menubar .menu-source:hover { background: #2b271d; }
+html[data-theme="dark"] .menubar .menu-nav a[aria-current="page"],
+html[data-theme="dark"] .seg a[aria-current="page"] { background: #342f22; }
+html[data-theme="dark"] .preview { background: repeating-conic-gradient(#201d16 0 25%, #262219 0 50%) 0 0 / 16px 16px; }
+html[data-theme="dark"] button.danger { border-color: #7a4a44; box-shadow: 0 3px 0 #7a4a44; }
+html[data-theme="dark"] button.danger:hover:not(:disabled) { background: #38211f; border-color: #ff9187; box-shadow: 0 4px 0 #7a4a44; }
