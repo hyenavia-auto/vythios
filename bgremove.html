@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vythios — Remove background</title>
+<meta name="theme-color" content="#e9e7d8">
+<meta name="description" content="Remove an image background with on-device AI or erase it by hand, then download a transparent PNG. No upload, no account.">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/tool.css">
+<style>
+  .stage {
+    margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 9px;
+    background: repeating-conic-gradient(#f5f4eb 0 25%, #e9e7d8 0 50%) 0 0 / 16px 16px;
+    display: grid; place-items: center; overflow: hidden;
+  }
+  html[data-theme="dark"] .stage { background: repeating-conic-gradient(#3b3629 0 25%, #262219 0 50%) 0 0 / 16px 16px; }
+  .stage canvas { display: block; max-width: 100%; max-height: min(64vh, 560px); width: auto; height: auto; touch-action: none; cursor: crosshair; border-radius: 4px; }
+  #info { margin-top: 8px; font-size: 12.5px; }
+  #hint { margin: 8px 0 0; font-size: 12.5px; }
+  .stage-tools button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--ink); }
+  input[type=range] { accent-color: var(--accent-edge); width: 130px; }
+  #aistat { font-size: 12.5px; }
+  @media (max-width: 760px) { .stage { padding: 6px; } .stage canvas { max-height: 52vh; } }
+</style>
+<script src="assets/theme.js"></script>
+</head>
+<body>
+
+<div class="menubar">
+  <a class="brand" href="index.html" aria-label="Vythios home">Vythios<span>.</span></a>
+  <nav class="menu-nav" aria-label="Sections">
+    <a href="index.html">Tools</a>
+    <a href="convert.html">Convert</a>
+    <a href="editor.html">PDF editor</a>
+  </nav>
+  <div class="menu-right"><a class="menu-source" href="https://github.com/hyenavia-auto/vythios" rel="noopener">Source</a></div>
+</div>
+<header class="winhead">
+  <a class="winhead-mark" style="--wc:#8fd0a3" href="index.html" aria-label="All tools"><svg aria-hidden="true"><use href="assets/icons.svg#i-bgremove"/></svg></a>
+  <div class="winhead-text">
+    <h1>Remove background</h1>
+    <p>Cut out the subject with on-device AI, or erase by hand — then download a transparent PNG.</p>
+  </div>
+  <span class="winhead-tag">Image · local</span>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Image</h2>
+    <div class="row">
+      <input id="file" type="file" accept="image/*" aria-label="Choose an image">
+      <span id="status" class="muted" role="status">Nothing leaves your device.</span>
+    </div>
+    <div id="info" class="muted">PNG, JPG, WebP, GIF or anything the browser can decode. Images over 4096 px are scaled to fit.</div>
+    <div id="stageWrap" class="stage hidden"><canvas id="stage" width="16" height="16" aria-label="Image canvas. Drag to erase or restore, or click to erase a color."></canvas></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>Automatic (AI)</h2>
+      <div class="row">
+        <button id="ai" class="primary" type="button" disabled>Remove background</button>
+        <span id="aistat" class="muted" role="status"></span>
+      </div>
+      <p id="hint" class="muted">Runs U2Net-p in this tab with WebAssembly. First use downloads about 16 MB (engine + model); the browser caches both for next time.</p>
+    </section>
+
+    <section class="card">
+      <h2>Manual touch-up</h2>
+      <div class="row stage-tools" role="group" aria-label="Manual tools">
+        <button id="tErase" type="button" aria-pressed="true">Brush erase</button>
+        <button id="tRestore" type="button" aria-pressed="false">Brush restore</button>
+        <button id="tMagic" type="button" aria-pressed="false">Erase by color</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label class="field">Brush size <span id="bsv" class="mono">28</span> px
+          <input id="bs" type="range" min="4" max="120" value="28">
+        </label>
+        <label class="field">Tolerance <span id="tv" class="mono">24</span>%
+          <input id="tol" type="range" min="0" max="100" value="24">
+        </label>
+      </div>
+      <p class="muted" style="margin:8px 0 0;font-size:12.5px">Brush tools work with or without AI. “Erase by color” keeps clicking until you hit a border you like; raise tolerance for gradients, lower it for crisp edges. Brush size is measured on screen.</p>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Export</h2>
+    <div class="row">
+      <button id="dl" class="primary" type="button" disabled>Download PNG</button>
+      <button id="reset" type="button" disabled>Reset to original</button>
+      <span id="estat" class="muted" role="status">Transparent PNG, same pixel size as the loaded image.</span>
+    </div>
+  </section>
+</main>
+
+<footer>
+  The AI mask comes from U2Net-p (Apache-2.0) running on ONNX Runtime Web (MIT); both load from this site and run in your browser. Results are approximate — hair, glass and busy backgrounds may need the manual brushes. Nothing is uploaded.
+</footer>
+
+<script src="bgremove.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const cv = $('stage'), ctx = cv.getContext('2d', { willReadFrequently: true });
+  let file = null, orig = null, work = null, w = 0, h = 0, busy = false, tool = 'erase', drawing = false, last = null;
+
+  function status(msg, cls = 'muted') { const s = $('status'); s.textContent = msg; s.className = cls; }
+  function estat(msg, cls = 'muted') { const s = $('estat'); s.textContent = msg; s.className = cls; }
+  function paint() { ctx.putImageData(work, 0, 0); }
+
+  function setTools(enabled) {
+    for (const id of ['ai', 'dl', 'reset', 'tErase', 'tRestore', 'tMagic']) $(id).disabled = !enabled;
+    $('ai').disabled = !enabled || busy;
+  }
+  function pickTool(t) {
+    tool = t;
+    for (const [id, name] of [['tErase', 'erase'], ['tRestore', 'restore'], ['tMagic', 'magic']]) {
+      $(id).setAttribute('aria-pressed', String(name === t));
+    }
+    cv.style.cursor = t === 'magic' ? 'cell' : 'crosshair';
+  }
+
+  $('file').addEventListener('change', async () => {
+    const f = $('file').files[0];
+    if (!f) return;
+    try {
+      const bmp = await createImageBitmap(f);
+      const srcW = bmp.width, srcH = bmp.height;
+      const cap = 4096, s = Math.min(1, cap / Math.max(srcW, srcH));
+      w = Math.max(1, Math.round(bmp.width * s)); h = Math.max(1, Math.round(bmp.height * s));
+      const tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h;
+      const tx = tmp.getContext('2d', { willReadFrequently: true });
+      tx.drawImage(bmp, 0, 0, w, h);
+      bmp.close && bmp.close();
+      orig = tx.getImageData(0, 0, w, h);
+      work = new ImageData(new Uint8ClampedArray(orig.data), w, h);
+      cv.width = w; cv.height = h;
+      paint();
+      file = f;
+      $('stageWrap').classList.remove('hidden');
+      $('info').textContent = s < 1 ? `${f.name} · scaled from ${srcW}×${srcH} to ${w}×${h} px (longest side capped at 4096) · ${(f.size / 1024).toFixed(1)} KB` : `${f.name} · ${w}×${h} px · ${(f.size / 1024).toFixed(1)} KB`;
+      status('Ready. Use the AI button or erase by hand.');
+      estat('Transparent PNG, same pixel size as the loaded image.');
+      $('aistat').textContent = '';
+      setTools(true);
+    } catch (e) {
+      file = orig = work = null;
+      $('stageWrap').classList.add('hidden');
+      setTools(false);
+      status('Could not read that image: ' + (e.message || e), 'err');
+    }
+  });
+
+  $('ai').addEventListener('click', async () => {
+    if (!orig || busy) return;
+    busy = true; setTools(true); $('aistat').className = 'muted';
+    const stages = { runtime: 'Loading engine (first run)…', model: 'Downloading model (first run)…', infer: 'Separating subject…' };
+    try {
+      const alpha = await BGRemove.runAI((() => {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        c.getContext('2d').putImageData(orig, 0, 0); return c;
+      })(), st => { $('aistat').textContent = stages[st] || 'Working…'; });
+      BGRemove.applyAlpha(work, alpha); paint();
+      $('aistat').textContent = 'AI mask applied. Refine with the brushes if needed.';
+      status('Background removed by AI. Download below or touch up first.');
+      estat('AI mask + manual edits merged.');
+    } catch (e) {
+      $('aistat').textContent = 'AI failed: ' + (e.message || e);
+      $('aistat').className = 'err';
+      status('AI did not finish. You can still erase by hand.', 'err');
+    } finally {
+      busy = false; setTools(!!orig);
+    }
+  });
+
+  $('tErase').addEventListener('click', () => pickTool('erase'));
+  $('tRestore').addEventListener('click', () => pickTool('restore'));
+  $('tMagic').addEventListener('click', () => pickTool('magic'));
+  $('bs').addEventListener('input', () => { $('bsv').textContent = $('bs').value; });
+  $('tol').addEventListener('input', () => { $('tv').textContent = $('tol').value; });
+
+  $('reset').addEventListener('click', () => {
+    if (!orig) return;
+    work.data.set(orig.data); paint();
+    status('Reset to the original image.');
+    estat('Original pixels restored.');
+  });
+
+  $('dl').addEventListener('click', () => {
+    if (!work) return;
+    cv.toBlob(b => {
+      if (!b) { estat('Could not encode PNG.', 'err'); return; }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b);
+      a.download = (file?.name || 'image').replace(/\.[^.]+$/, '') + '-nobg.png';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      estat(`PNG ready · ${(b.size / 1024).toFixed(1)} KB`);
+    }, 'image/png');
+  });
+
+  function pos(e) {
+    const r = cv.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * (w / r.width), y: (e.clientY - r.top) * (h / r.height), scale: w / r.width };
+  }
+  function dab(x, y, radius, erase) { BGRemove.brush(work, orig, w, h, x, y, radius, erase); }
+  function strokeTo(p) {
+    const radius = (+$('bs').value) * p.scale;
+    if (!last) { dab(p.x, p.y, radius, tool === 'erase'); last = p; }
+    else {
+      const dx = p.x - last.x, dy = p.y - last.y, dist = Math.hypot(dx, dy), step = Math.max(1, radius / 3);
+      const n = Math.max(1, Math.ceil(dist / step));
+      for (let i = 1; i <= n; i++) dab(last.x + dx * i / n, last.y + dy * i / n, radius, tool === 'erase');
+      last = p;
+    }
+    paint();
+  }
+
+  cv.addEventListener('pointerdown', e => {
+    if (!work || busy) return;
+    const p = pos(e);
+    if (tool === 'magic') {
+      const removed = BGRemove.floodErase(work, w, h, Math.floor(p.x), Math.floor(p.y), +$('tol').value);
+      if (removed) { paint(); estat(`Erased ${removed.toLocaleString()} px by color.`); }
+      else estat('Nothing to erase there — try another spot or raise tolerance.');
+      return;
+    }
+    drawing = true; last = null; cv.setPointerCapture(e.pointerId);
+    e.preventDefault(); strokeTo(p);
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!drawing || !work) return;
+    e.preventDefault(); strokeTo(pos(e));
+  });
+  const end = e => { drawing = false; last = null; if (e && e.pointerId != null && cv.hasPointerCapture(e.pointerId)) cv.releasePointerCapture(e.pointerId); };
+  cv.addEventListener('pointerup', end);
+  cv.addEventListener('pointercancel', end);
+})();
+</script>
+</body>
+</html>

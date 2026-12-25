@@ -11,6 +11,7 @@ The home page (`index.html`) is a searchable hub. The converter now lives at `co
 | `convert.html` | Converter + image compress (formats below) |
 | `editor.html` | PDF editor |
 | `imagetools.html` | Resize, crop, rotate, flip, EXIF, strip, palette, base64, favicon pack |
+| `bgremove.html` | Remove background: on-device AI (U2Net-p) or manual brush / erase-by-color → transparent PNG |
 | `texttools.html` | JSON/CSV, Base64, URL, SHA-256, UUID, password, case, counts |
 | `qr.html` | Generate (text/URL/Wi-Fi/vCard) and scan QR codes |
 | `ziptool.html` | Create ZIP archives and extract existing ones |
@@ -192,9 +193,21 @@ comes hash-pinned from jsDelivr (fetched on first use). Still no uploads, no acc
   downloaded as `.diff`. Very large edit distances (>3000) are rejected with a "compare smaller sections"
   message instead of hanging the tab.
 
+- **Remove background** (`bgremove.html`): load a PNG/JPG/WebP and either press **Remove background**
+  (U2Net-p small ONNX model, 4.5 MB, on ONNX Runtime Web 1.20.1 WASM, both vendored under `assets/models/`
+  and `assets/vendor/ort/`) or edit by hand: **Brush erase**, **Brush restore** (paints the original pixels
+  back) and **Erase by color** (flood fill from the clicked pixel with a tolerance slider, 4-connected).
+  Manual tools work with or without the AI pass and can be mixed; **Reset to original** restores all pixels.
+  Output is a transparent PNG at the loaded image's size (longest side capped at 4096 px). First AI use
+  downloads ~16 MB (engine 11.2 MB + model 4.5 MB); the browser caches both. Inference is single-threaded
+  WASM (no COOP/COEP headers on GitHub Pages), so it blocks the tab while running: about 15 s for the
+  first AI run on a 2-core laptop, 2–3 s on later runs once the compiled WASM is cached; faster CPUs do better. Mask quality is approximate on hair, glass, fur and busy
+  backgrounds; edges stay soft/feathered. Model: U2Net (Xuebin Qin et al., Apache-2.0), runtime: ONNX Runtime
+  (MIT). Nothing is uploaded and no remote AI API is called.
+
 ### Roadmap (locked waves)
 
-Waves 1–3 are done (above). Deliberately out of scope for all waves: accounts/cloud, exchange rates, AI APIs,
+Waves 1–3 are done (above). Deliberately out of scope for all waves: accounts/cloud, exchange rates, remote AI APIs,
 any backend.
 
 ## Run locally
@@ -212,5 +225,7 @@ parsing, organize, split ZIP, merge, images → PDF, raster redaction, WAV/MP3 e
 resample, concat). `w3test.html` runs 14 assertions for the Wave 3 cores (diff ops/stats/side rows/inline/hunks,
 TTS chunking/voices and a stubbed sequential-speak queue, OCR on canvas + PNG + two-page PDF, video trim/frame
 argument validation); with `?video` it runs 15, adding real FFmpeg trim/frame checks on a synthetic WebM clip.
+`bgremovetest.html` runs 9 assertions for the background-removal helpers (flood erase, tolerance, soft brush
+erase/restore, edge clipping, alpha mask apply).
 Video tests are opt-in because they download the ffmpeg core: `selftest.html?ffmpeg` (needs `_t/sample.mp4`) and
 `w3test.html?video` (synthesises a WebM clip in a canvas and records it with MediaRecorder).
